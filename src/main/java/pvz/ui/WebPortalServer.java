@@ -241,7 +241,7 @@ public final class WebPortalServer {
             <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1.0">
-              <title>Plants vs. Zombies 2.0 — Java Edition (Скачать .EXE)</title>
+              <title>Plants vs. Zombies 3.0 — Deluxe Illustrated Edition (Скачать .EXE)</title>
               <style>
                 * { box-sizing: border-box; margin: 0; padding: 0; }
                 body {
@@ -293,26 +293,26 @@ public final class WebPortalServer {
               <div class="wrap">
                 <div class="hero">
                   <div>
-                    <h1>🌻 Plants vs. Zombies 2.0 — Большое Обновление!</h1>
-                    <p>Много солнца (+45%) • Плавный темп волн • 16 растений (Древофакел, Трёхстрел, Кабачок, Двойной подсолнух) • Удобрение [Q] • Магазин Дэйва</p>
+                    <h1>🌻 Plants vs. Zombies 3.0 — Deluxe Illustrated Edition!</h1>
+                    <p>HD-Иллюстрации [G] • 4 Мира (День, Ночь, Бассейн с водой, Крыша) • Финальный Босс Доктор Зомбосс • 22 растения • Сад Дзен • 12 Достижений!</p>
                   </div>
                   <div class="downloads">
                     <a class="btn btn-main" href="download/PlantsVsZombies.exe" download>
-                      ⬇ Скачать PlantsVsZombies.exe (v2.0)
-                      <span>Windows x64 • Автономный со встроенной Java 21 (__EXE_SIZE__)</span>
+                      ⬇ Скачать PlantsVsZombies.exe (v3.0)
+                      <span>Windows x64 • Автономный со встроенной Java 21 + HD-Арт (__EXE_SIZE__)</span>
                     </a>
                     <a class="btn btn-sec" href="download/PlantsVsZombies-Lite.exe" download>
-                      ⬇ PlantsVsZombies-Lite.exe (v2.0)
+                      ⬇ PlantsVsZombies-Lite.exe (v3.0)
                       <span>Если Java 17+ уже установлена (__LITE_SIZE__)</span>
                     </a>
                     <a class="btn btn-sec" href="download/PlantsVsZombies.jar" download>
-                      ⬇ PlantsVsZombies.jar (v2.0)
-                      <span>Кроссплатформенный JAR (__JAR_SIZE__)</span>
+                      ⬇ PlantsVsZombies.jar (v3.0)
+                      <span>Кроссплатформенный JAR + HD-Арт (__JAR_SIZE__)</span>
                     </a>
                   </div>
                 </div>
                 <div class="stage-box">
-                  <div class="stage-label">🎮 Интерактивное превью запущенного Java-движка v2.0 прямо в браузере (ЛКМ / ПКМ / клавиши 1–9, Q — Удобрение, S — Лопата, H — HP, F — 2x, P — Пауза):</div>
+                  <div class="stage-label">🎮 Интерактивное превью запущенного Java-движка v3.0 прямо в браузере (ЛКМ / ПКМ / клавиши 1–9, Q — Удобрение, S — Лопата, G — HD-Арт, H — HP, F — 2x, P — Пауза):</div>
                   <canvas id="screen" width="1180" height="740" tabindex="0"></canvas>
                 </div>
               </div>

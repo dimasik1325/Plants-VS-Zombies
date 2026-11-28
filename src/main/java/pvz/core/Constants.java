@@ -6,8 +6,8 @@ import java.awt.Font;
 public final class Constants {
     private Constants() {}
 
-    public static final String GAME_TITLE = "Plants vs. Zombies — Java Edition v2.0";
-    public static final String VERSION = "2.0.0";
+    public static final String GAME_TITLE = "Plants vs. Zombies 3.0 — Deluxe Illustrated Edition";
+    public static final String VERSION = "3.0.0";
 
     // Logical canvas dimensions (scaled dynamically to window size)
     public static final int WIDTH = 1180;
@@ -32,8 +32,9 @@ public final class Constants {
     public static final int MAX_SEED_SLOTS = 9;
     public static final int MAX_PLANT_FOOD = 4;
 
-    // Campaign size
-    public static final int TOTAL_ADVENTURE_LEVELS = 10;
+    // Campaign & Zen Garden size
+    public static final int TOTAL_ADVENTURE_LEVELS = 15;
+    public static final int ZEN_POTS = 8;
 
     // Bowling red line column (columns 0..2 allowed in bowling)
     public static final int BOWLING_MAX_COL = 2;

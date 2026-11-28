@@ -5,7 +5,8 @@ public class SunOrb {
         SUN,
         COIN_SILVER,
         COIN_GOLD,
-        PLANT_FOOD
+        PLANT_FOOD,
+        ZEN_SPROUT
     }
 
     public final OrbKind kind;
@@ -63,6 +64,11 @@ public class SunOrb {
             x, y - 22.0, y + 14.0, 1, false, (Math.random() - 0.5) * 44.0, -155.0);
     }
 
+    public static SunOrb zenSproutDrop(double x, double y) {
+        return new SunOrb(OrbKind.ZEN_SPROUT,
+            x, y - 22.0, y + 16.0, 1, false, (Math.random() - 0.5) * 40.0, -160.0);
+    }
+
     public boolean contains(double mx, double my, double radiusBonus) {
         if (collecting || dead) return false;
         double r = (kind == OrbKind.SUN && value >= 25 ? 36.0 : 30.0) + radiusBonus;
@@ -90,12 +96,12 @@ public class SunOrb {
             double destX = switch (kind) {
                 case SUN -> SUN_BANK_X;
                 case PLANT_FOOD -> PF_BANK_X;
-                case COIN_SILVER, COIN_GOLD -> COIN_BANK_X;
+                case COIN_SILVER, COIN_GOLD, ZEN_SPROUT -> COIN_BANK_X;
             };
             double destY = switch (kind) {
                 case SUN -> SUN_BANK_Y;
                 case PLANT_FOOD -> PF_BANK_Y;
-                case COIN_SILVER, COIN_GOLD -> COIN_BANK_Y;
+                case COIN_SILVER, COIN_GOLD, ZEN_SPROUT -> COIN_BANK_Y;
             };
             double dx = destX - x;
             double dy = destY - y;

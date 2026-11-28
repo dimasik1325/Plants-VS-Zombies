@@ -1,5 +1,6 @@
 package pvz.ui;
 
+import pvz.core.AssetLoader;
 import pvz.core.Constants;
 import pvz.model.Grave;
 import pvz.model.Lawnmower;
@@ -44,6 +45,123 @@ public final class SpriteRenderer {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
     }
 
+    public static void drawYardBackground(Graphics2D g, LevelConfig.Theme theme, double animTime, boolean hdArt) {
+        String assetName = switch (theme) {
+            case DAY -> "lawn_day.jpg";
+            case NIGHT -> "lawn_night.jpg";
+            case POOL -> "lawn_pool.jpg";
+            case ROOF -> "lawn_roof.jpg";
+        };
+        BufferedImage hdImg = hdArt ? AssetLoader.get(assetName) : null;
+        if (hdImg != null) {
+            g.drawImage(hdImg, 0, 0, Constants.WIDTH, Constants.HEIGHT, null);
+            drawHybridTacticalGrid(g, theme, animTime);
+        } else {
+            g.drawImage(getLawnBackground(theme), 0, 0, null);
+            if (theme == LevelConfig.Theme.POOL) {
+                drawAnimatedPoolRipples(g, animTime, false);
+            }
+        }
+    }
+
+    private static void drawHybridTacticalGrid(Graphics2D g, LevelConfig.Theme theme, double animTime) {
+        boolean night = (theme == LevelConfig.Theme.NIGHT);
+        boolean pool = (theme == LevelConfig.Theme.POOL);
+        boolean roof = (theme == LevelConfig.Theme.ROOF);
+
+        // Soft porch strip on left for Lawnmowers so they stand out cleanly against painted art!
+        g.setColor(night ? new Color(26, 24, 42, 118) : new Color(64, 44, 26, 96));
+        int mx0 = (int) Constants.MOWER_X - 34;
+        g.fillRoundRect(mx0, Constants.LAWN_Y - 4,
+            Constants.LAWN_X - mx0, Constants.LAWN_H + 8, 12, 12);
+
+        for (int r = 0; r < Constants.ROWS; r++) {
+            boolean waterRow = pool && (r == 1 || r == 2);
+            for (int c = 0; c < Constants.COLS; c++) {
+                int cx = Constants.LAWN_X + c * Constants.CELL_W;
+                int cy = Constants.LAWN_Y + r * Constants.CELL_H;
+                boolean even = ((r + c) % 2 == 0);
+
+                if (waterRow) {
+                    g.setColor(even ? new Color(18, 168, 224, 158) : new Color(12, 142, 204, 168));
+                } else if (roof) {
+                    g.setColor(even ? new Color(188, 92, 54, 108) : new Color(152, 68, 38, 118));
+                } else if (night) {
+                    g.setColor(even ? new Color(36, 98, 82, 112) : new Color(24, 72, 62, 124));
+                } else {
+                    g.setColor(even ? new Color(96, 198, 56, 96) : new Color(68, 158, 38, 108));
+                }
+                g.fillRect(cx, cy, Constants.CELL_W, Constants.CELL_H);
+
+                g.setColor(new Color(255, 255, 255, waterRow ? 42 : 24));
+                g.setStroke(new BasicStroke(1f));
+                g.drawRect(cx, cy, Constants.CELL_W, Constants.CELL_H);
+            }
+        }
+
+        if (pool) {
+            drawAnimatedPoolRipples(g, animTime, true);
+        }
+
+        g.setColor(new Color(0, 0, 0, 95));
+        g.setStroke(new BasicStroke(3f));
+        g.drawRect(Constants.LAWN_X, Constants.LAWN_Y, Constants.LAWN_W, Constants.LAWN_H);
+    }
+
+    public static void drawAnimatedPoolRipples(Graphics2D g, double animTime, boolean copingBorder) {
+        int poolY = Constants.LAWN_Y + Constants.CELL_H;
+        int poolH = Constants.CELL_H * 2;
+
+        if (copingBorder) {
+            g.setColor(new Color(235, 238, 242, 195));
+            g.setStroke(new BasicStroke(4f));
+            g.drawRect(Constants.LAWN_X, poolY, Constants.LAWN_W, poolH);
+        }
+
+        g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(195, 248, 255, 115));
+        for (int row = 1; row <= 2; row++) {
+            int baseY = Constants.LAWN_Y + row * Constants.CELL_H;
+            for (int i = 0; i < 11; i++) {
+                double shift = Math.sin(animTime * 2.4 + i * 0.9 + row) * 14.0;
+                int rx = Constants.LAWN_X + 26 + i * 74 + (int) shift;
+                int ry = baseY + 28 + (i % 3) * 22;
+                if (rx + 36 < Constants.LAWN_X + Constants.LAWN_W) {
+                    g.drawArc(rx, ry, 34, 9, 15, 150);
+                }
+            }
+        }
+    }
+
+    public static void drawLilyPad(Graphics2D g, double cx, double cy, double animTime) {
+        AffineTransform old = g.getTransform();
+        double bob = Math.sin(animTime * 2.8 + cx * 0.03) * 2.2;
+        g.translate(cx, cy + 12 + bob);
+
+        // Water ripple halo
+        g.setColor(new Color(185, 248, 255, 110));
+        g.setStroke(new BasicStroke(1.8f));
+        g.drawOval(-36, -12, 72, 28);
+
+        // Floating green pad with classic notch
+        g.setColor(new Color(52, 156, 66));
+        g.fillArc(-32, -11, 64, 26, 22, 326);
+        g.setColor(new Color(98, 208, 96));
+        g.fillArc(-27, -8, 54, 20, 26, 318);
+        g.setColor(new Color(24, 94, 34));
+        g.setStroke(new BasicStroke(2.2f));
+        g.drawArc(-32, -11, 64, 26, 22, 326);
+
+        // Center vein lines & tiny pink water-lily bud at rim!
+        g.setColor(new Color(156, 236, 138, 160));
+        g.drawLine(0, 2, -20, -4);
+        g.drawLine(0, 2, -18, 6);
+        g.drawLine(0, 2, 16, -5);
+        g.setColor(new Color(255, 168, 204));
+        g.fillOval(-28, -9, 10, 7);
+        g.setTransform(old);
+    }
+
     public static synchronized BufferedImage getLawnBackground(LevelConfig.Theme theme) {
         BufferedImage cached = BG_CACHE.get(theme);
         if (cached != null) return cached;
@@ -53,7 +171,8 @@ public final class SpriteRenderer {
         enableQuality(g);
 
         boolean night = (theme == LevelConfig.Theme.NIGHT);
-        boolean dusk = (theme == LevelConfig.Theme.DUSK);
+        boolean dusk = (theme == LevelConfig.Theme.ROOF);
+        boolean pool = (theme == LevelConfig.Theme.POOL);
 
         // Sky backdrop along top
         Color skyTop = night ? new Color(18, 22, 52) : (dusk ? new Color(122, 54, 78) : new Color(115, 198, 250));
@@ -174,10 +293,12 @@ public final class SpriteRenderer {
                 int cy = Constants.LAWN_Y + r * Constants.CELL_H;
                 boolean even = ((r + c) % 2 == 0);
                 Color grass;
-                if (night) {
+                if (pool && (r == 1 || r == 2)) {
+                    grass = even ? new Color(26, 178, 232) : new Color(18, 154, 212);
+                } else if (night) {
                     grass = even ? new Color(42, 96, 78) : new Color(34, 82, 68);
                 } else if (dusk) {
-                    grass = even ? new Color(106, 164, 58) : new Color(88, 144, 48);
+                    grass = even ? new Color(186, 94, 58) : new Color(162, 76, 44);
                 } else {
                     grass = even ? new Color(104, 196, 62) : new Color(84, 174, 48);
                 }
@@ -894,6 +1015,160 @@ public final class SpriteRenderer {
                 drawMiniPeaHead(g, (int) (11 + sway), -11, 0.78);
                 drawMiniPeaHead(g, (int) (-4 + sway * 0.5), 3, 0.72);
             }
+
+            case LILY_PAD -> {
+                g.setColor(new Color(48, 154, 64));
+                g.fillArc(-28, -4, 56, 26, 22, 326);
+                g.setColor(new Color(98, 212, 96));
+                g.fillArc(-23, -1, 46, 20, 26, 318);
+                g.setColor(new Color(22, 92, 32));
+                g.setStroke(new BasicStroke(2.2f));
+                g.drawArc(-28, -4, 56, 26, 22, 326);
+                // Happy eyes & lotus bud
+                g.setColor(new Color(18, 52, 22));
+                g.fillOval(-7, 4, 4, 5);
+                g.fillOval(3, 4, 4, 5);
+                g.setColor(new Color(255, 162, 204));
+                g.fillOval(-24, -4, 11, 8);
+            }
+
+            case TANGLE_KELP -> {
+                // Water ripple base + coiled dark kelp tentacles + glowing yellow eyes!
+                g.setColor(new Color(148, 238, 255, 120));
+                g.drawOval(-28, 8, 56, 16);
+                g.setColor(new Color(38, 108, 72));
+                g.setStroke(new BasicStroke(6.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawArc(-22, -16, 26, 32, 40, 230);
+                g.drawArc(-4, -18, 26, 34, -60, 230);
+                g.setColor(new Color(62, 148, 96));
+                g.fillRoundRect(-18, -10, 36, 26, 16, 16);
+                g.setColor(new Color(24, 72, 48));
+                g.setStroke(new BasicStroke(2.2f));
+                g.drawRoundRect(-18, -10, 36, 26, 16, 16);
+                // Eerie glowing yellow eyes!
+                g.setColor(new Color(255, 238, 68));
+                g.fillOval(-11, -3, 9, 8);
+                g.fillOval(2, -3, 9, 8);
+                g.setColor(new Color(218, 54, 38));
+                g.fillOval(-7, -1, 4, 4);
+                g.fillOval(5, -1, 4, 4);
+            }
+
+            case SPIKEWEED -> {
+                // Low thorny vine mat + gleaming ivory spikes!
+                g.setColor(new Color(74, 126, 58));
+                g.fillOval(-30, 8, 60, 18);
+                g.setColor(new Color(38, 76, 28));
+                g.setStroke(new BasicStroke(2.2f));
+                g.drawOval(-30, 8, 60, 18);
+                int jab = (livePlant != null && livePlant.shootAnim > 0) ? 5 : 0;
+                int[] sxArr = {-22, -11, 0, 11, 22};
+                for (int sx : sxArr) {
+                    Polygon spike = new Polygon(
+                        new int[]{sx - 5, sx, sx + 5},
+                        new int[]{16, -2 - jab, 16},
+                        3
+                    );
+                    g.setColor(new Color(238, 236, 220));
+                    g.fill(spike);
+                    g.setColor(new Color(98, 92, 78));
+                    g.draw(spike);
+                }
+                g.setColor(new Color(255, 238, 98));
+                g.fillOval(-8, 12, 5, 5);
+                g.fillOval(3, 12, 5, 5);
+            }
+
+            case CATTAIL -> {
+                // Cute aquatic Cattail with brown spiky tail cannon & cat-ear beanie!
+                int cx = (int) (sway * 0.5);
+                // Spiky cattail reed curving over head!
+                g.setColor(new Color(72, 152, 54));
+                g.setStroke(new BasicStroke(4.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawArc(cx - 28, -36, 36, 48, 70, 180);
+                g.setColor(new Color(128, 76, 38));
+                g.fillRoundRect(cx - 18, -40, 24, 12, 8, 8);
+                g.setColor(new Color(238, 72, 72));
+                g.fillPolygon(new int[]{cx + 6, cx + 16, cx + 6}, new int[]{-39, -34, -29}, 3);
+
+                // Round cat head + cat-ear green beanie!
+                g.setColor(new Color(224, 212, 188));
+                g.fillOval(cx - 18, -14, 36, 30);
+                g.setColor(new Color(88, 178, 68));
+                g.fillArc(cx - 19, -18, 38, 24, 0, 180);
+                // Pointy cat ears!
+                g.fillPolygon(new int[]{cx - 17, cx - 11, cx - 4}, new int[]{-10, -25, -12}, 3);
+                g.fillPolygon(new int[]{cx + 4, cx + 11, cx + 17}, new int[]{-12, -25, -10}, 3);
+                g.setColor(new Color(248, 158, 178));
+                g.fillPolygon(new int[]{cx - 14, cx - 11, cx - 7}, new int[]{-11, -20, -12}, 3);
+                g.fillPolygon(new int[]{cx + 7, cx + 11, cx + 14}, new int[]{-12, -20, -11}, 3);
+
+                // Whiskers & cute eyes
+                g.setColor(new Color(28, 28, 28));
+                g.setStroke(new BasicStroke(1.8f));
+                g.fillOval(cx - 8, -3, 5, 6);
+                g.fillOval(cx + 3, -3, 5, 6);
+                g.setColor(new Color(238, 118, 138));
+                g.fillOval(cx - 2, 3, 5, 4);
+                g.setColor(new Color(92, 84, 76));
+                g.drawLine(cx - 12, 4, cx - 22, 2);
+                g.drawLine(cx + 12, 4, cx + 22, 2);
+            }
+
+            case DOOM_SHROOM -> {
+                double fuse = livePlant != null ? livePlant.fuseProgress() : 0.0;
+                double sc = 1.0 + fuse * 0.25;
+                AffineTransform dOld = g.getTransform();
+                g.scale(sc, sc);
+                // Dark stem
+                g.setColor(new Color(72, 62, 88));
+                g.fillRoundRect(-13, -4, 26, 26, 10, 10);
+                // Menacing atomic mushroom cap!
+                Color capCol = fuse > 0.5 ? new Color(148, 56, 208) : new Color(58, 42, 82);
+                g.setColor(capCol);
+                g.fillOval(-29, -36, 58, 40);
+                g.setColor(new Color(28, 18, 42));
+                g.setStroke(new BasicStroke(2.6f));
+                g.drawOval(-29, -36, 58, 40);
+                // Glowing crimson eyes!
+                g.setColor(new Color(255, 48, 58));
+                g.fillPolygon(new int[]{-18, -4, -6}, new int[]{-20, -14, -8}, 3);
+                g.fillPolygon(new int[]{18, 4, 6}, new int[]{-20, -14, -8}, 3);
+                g.setColor(new Color(255, 210, 210));
+                g.fillOval(-11, -15, 4, 4);
+                g.fillOval(7, -15, 4, 4);
+                g.setTransform(dOld);
+            }
+
+            case WINTER_MELON -> {
+                drawLeafBase(g, new Color(64, 158, 196), new Color(28, 86, 124));
+                g.setColor(new Color(78, 186, 242));
+                g.fillOval(-22, -12, 44, 34);
+                g.setColor(new Color(28, 96, 152));
+                g.setStroke(new BasicStroke(2.4f));
+                g.drawOval(-22, -12, 44, 34);
+                g.setColor(new Color(196, 244, 255));
+                g.drawArc(-14, -10, 28, 30, 60, 120);
+                g.drawArc(-8, -10, 28, 30, -60, 120);
+
+                g.setColor(new Color(18, 32, 48));
+                g.fillOval(-3, -3, 6, 7);
+                g.fillOval(7, -3, 6, 7);
+                g.setColor(Color.WHITE);
+                g.fillOval(-1, -2, 2, 2);
+                g.fillOval(9, -2, 2, 2);
+
+                double armAng = livePlant != null && livePlant.shootAnim > 0 ? 0.55 : -0.25;
+                AffineTransform cOld = g.getTransform();
+                g.translate(-6, -8);
+                g.rotate(armAng);
+                g.setColor(new Color(98, 198, 244));
+                g.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawLine(0, 0, -18, -22);
+                g.setStroke(new BasicStroke(2f));
+                drawWinterMelonBall(g, -20, -26, 12);
+                g.setTransform(cOld);
+            }
         }
     }
 
@@ -983,6 +1258,16 @@ public final class SpriteRenderer {
         g.drawOval(cx - r, cy - r, r * 2, r * 2);
     }
 
+    private static void drawWinterMelonBall(Graphics2D g, int cx, int cy, int r) {
+        g.setColor(new Color(62, 174, 238));
+        g.fillOval(cx - r, cy - r, r * 2, r * 2);
+        g.setColor(new Color(206, 248, 255));
+        g.setStroke(new BasicStroke(2f));
+        g.drawArc(cx - r + 3, cy - r + 2, r * 2 - 6, r * 2 - 4, 45, 140);
+        g.setColor(new Color(22, 88, 146));
+        g.drawOval(cx - r, cy - r, r * 2, r * 2);
+    }
+
     public static void drawZombiePreview(Graphics2D g, ZombieType type, double cx, double cy, double scale, double animTime) {
         Zombie dummy = new Zombie(type, 0, cx);
         dummy.walkPhase = animTime * 3.2;
@@ -995,12 +1280,13 @@ public final class SpriteRenderer {
 
     public static void drawZombie(Graphics2D g, Zombie z, boolean showHpBar) {
         AffineTransform old = g.getTransform();
-        // Ground shadow always stays at baseGroundY!
         g.setColor(new Color(0, 0, 0, 62));
-        int sw = z.type == ZombieType.GARGANTUAR ? 74 : (z.type == ZombieType.IMP ? 34 : 48);
+        int sw = z.type == ZombieType.DR_ZOMBOSS ? 130
+            : (z.type == ZombieType.ZOMBONI ? 92 : (z.type == ZombieType.GARGANTUAR ? 74 : (z.type == ZombieType.IMP ? 34 : 48)));
         g.fillOval((int) z.x - sw / 2, (int) z.baseGroundY + 18, sw, 14);
 
-        g.translate(z.x, z.y);
+        double drawY = z.hasBalloon ? (z.y - 34.0 + Math.sin(z.walkPhase * 0.7) * 4.0) : z.y;
+        g.translate(z.x, drawY);
         if (z.carriesPlantFood && !z.charred) {
             g.setColor(new Color(98, 255, 112, 92));
             g.fillOval(-30, -68, 60, 96);
@@ -1008,8 +1294,8 @@ public final class SpriteRenderer {
         drawZombieInternal(g, z);
         g.setTransform(old);
 
-        if (showHpBar && !z.charred && z.totalCurrentHp() < z.totalMaxHp()) {
-            int topOffset = z.type == ZombieType.GARGANTUAR ? 102 : 76;
+        if (showHpBar && !z.charred && z.type != ZombieType.DR_ZOMBOSS && z.totalCurrentHp() < z.totalMaxHp()) {
+            int topOffset = z.type == ZombieType.GARGANTUAR ? 102 : (z.hasBalloon ? 114 : 76);
             Color col = z.armorHp > 0 ? new Color(255, 184, 52) : new Color(238, 72, 62);
             drawMiniHpBar(g, z.x, z.y - topOffset, z.type == ZombieType.GARGANTUAR ? 64 : 42,
                 z.totalCurrentHp() / z.totalMaxHp(), col);
@@ -1043,6 +1329,30 @@ public final class SpriteRenderer {
             return;
         }
 
+        if (z.type == ZombieType.DR_ZOMBOSS) {
+            drawDrZombossMech(g, z);
+            return;
+        }
+        if (z.type == ZombieType.ZOMBONI) {
+            drawZomboniMachine(g, z);
+            return;
+        }
+        if (z.isSubmergedSnorkel()) {
+            // Submerged Snorkel Zombie: shimmering water ripples + goggles crown + orange snorkel tube!
+            g.setColor(new Color(148, 238, 255, 155));
+            g.setStroke(new BasicStroke(2.2f));
+            g.drawOval(-26, 2, 52, 16);
+            g.setColor(new Color(118, 168, 108));
+            g.fillArc(-14, -6, 28, 18, 0, 180);
+            g.setColor(new Color(52, 186, 238));
+            g.fillRoundRect(-13, -2, 14, 7, 3, 3);
+            g.setColor(new Color(248, 128, 28));
+            g.setStroke(new BasicStroke(4.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.drawLine(4, 2, 10, -24);
+            g.setColor(new Color(255, 224, 58));
+            g.fillOval(7, -28, 7, 6);
+            return;
+        }
         if (z.type == ZombieType.GARGANTUAR) {
             drawGargantuar(g, z);
             return;
@@ -1057,6 +1367,38 @@ public final class SpriteRenderer {
         }
 
         drawHumanoidZombie(g, z);
+
+        // Pool Ducky Tube lifebuoy around swimming zombies!
+        if (z.inWater) {
+            g.setColor(new Color(255, 214, 34));
+            g.fillOval(-24, -4, 48, 20);
+            g.setColor(new Color(212, 138, 12));
+            g.setStroke(new BasicStroke(2f));
+            g.drawOval(-24, -4, 48, 20);
+            // Cute ducky head at front!
+            g.setColor(new Color(255, 222, 44));
+            g.fillOval(-30, -16, 16, 15);
+            g.setColor(new Color(248, 124, 24));
+            g.fillOval(-36, -11, 9, 6);
+            g.setColor(Color.BLACK);
+            g.fillOval(-26, -13, 3, 3);
+            // Water splash ring
+            g.setColor(new Color(185, 248, 255, 160));
+            g.drawArc(-28, 8, 56, 14, 180, 180);
+        }
+
+        // Helium Red Balloon above Balloon Zombie!
+        if (z.hasBalloon) {
+            g.setColor(new Color(235, 235, 235));
+            g.setStroke(new BasicStroke(1.6f));
+            g.drawLine(0, -48, 4, -76);
+            g.setColor(new Color(236, 44, 52));
+            g.fillOval(-14, -112, 34, 38);
+            g.setColor(new Color(255, 168, 174, 180));
+            g.fillOval(-8, -106, 10, 14);
+            g.setColor(new Color(138, 18, 24));
+            g.drawOval(-14, -112, 34, 38);
+        }
     }
 
     private static void drawHumanoidZombie(Graphics2D g, Zombie z) {
@@ -1241,6 +1583,22 @@ public final class SpriteRenderer {
             g.drawLine(hx - 16, hy + 11, hx - 4, hy + 11);
             g.drawLine(hx - 16, hy + 16, hx - 4, hy + 16);
             g.setStroke(new BasicStroke(2f));
+        } else if (z.type == ZombieType.SNORKEL) {
+            // Snorkel mask + orange breathing tube!
+            g.setColor(new Color(48, 186, 238, 195));
+            g.fillRoundRect(hx - 15, hy + 5, 18, 10, 4, 4);
+            g.setColor(new Color(22, 88, 128));
+            g.drawRoundRect(hx - 15, hy + 5, 18, 10, 4, 4);
+            g.setColor(new Color(248, 126, 28));
+            g.setStroke(new BasicStroke(3.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.drawLine(hx + 8, hy + 14, hx + 14, hy - 14);
+            g.setStroke(new BasicStroke(2f));
+        } else if (z.type == ZombieType.BALLOON) {
+            // Red & white striped propeller beanie!
+            g.setColor(new Color(224, 48, 48));
+            g.fillArc(hx - 15, hy - 6, 30, 18, 0, 180);
+            g.setColor(new Color(255, 224, 58));
+            g.fillRect(hx - 10, hy - 9, 20, 4);
         } else {
             // Wispy zombie hair strands
             g.setColor(new Color(52, 46, 42));
@@ -1253,6 +1611,139 @@ public final class SpriteRenderer {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.28f));
             g.setColor(Color.WHITE);
             g.fillOval(-24, by - 50, 46, 76);
+            g.setComposite(cOld);
+        }
+    }
+
+    private static void drawZomboniMachine(Graphics2D g, Zombie z) {
+        int shakeY = (int) (Math.sin(z.walkPhase * 4.0) * 1.5);
+        // Trailing ice gleam behind machine
+        g.setColor(new Color(205, 244, 255, 115));
+        g.fillRoundRect(16, 8, 36, 14, 6, 6);
+
+        // Red & steel armored Ice Resurfacer chassis!
+        g.setColor(new Color(204, 38, 38));
+        g.fillRoundRect(-42, -32 + shakeY, 80, 38, 12, 12);
+        g.setColor(new Color(238, 240, 245));
+        g.fillRect(-40, -16 + shakeY, 76, 10);
+        g.setColor(new Color(62, 20, 20));
+        g.setStroke(new BasicStroke(2.4f));
+        g.drawRoundRect(-42, -32 + shakeY, 80, 38, 12, 12);
+
+        // Front chrome grille & headlight
+        g.setColor(new Color(172, 184, 198));
+        g.fillRoundRect(-45, -26 + shakeY, 10, 24, 4, 4);
+        g.setColor(new Color(255, 242, 128));
+        g.fillOval(-47, -24 + shakeY, 7, 9);
+
+        // Zombie driver in blue knit beanie at the wheel!
+        g.setColor(new Color(132, 174, 116));
+        g.fillOval(-6, -54 + shakeY, 24, 24);
+        g.setColor(new Color(46, 108, 196));
+        g.fillArc(-7, -58 + shakeY, 26, 16, 0, 180);
+        g.setColor(Color.WHITE);
+        g.fillOval(-3, -46 + shakeY, 7, 7);
+        g.setColor(Color.BLACK);
+        g.fillOval(-1, -44 + shakeY, 3, 3);
+        // Steering wheel
+        g.setColor(new Color(48, 52, 58));
+        g.setStroke(new BasicStroke(3f));
+        g.drawLine(-14, -32 + shakeY, -6, -42 + shakeY);
+
+        // Heavy studded rubber tires!
+        int[] wheelX = {-26, 16};
+        for (int wx : wheelX) {
+            g.setColor(new Color(34, 36, 40));
+            g.fillOval(wx - 14, -2, 28, 28);
+            g.setColor(new Color(176, 186, 198));
+            g.fillOval(wx - 7, 5, 14, 14);
+            g.setColor(new Color(18, 20, 22));
+            g.setStroke(new BasicStroke(2f));
+            g.drawOval(wx - 14, -2, 28, 28);
+        }
+
+        if (z.hurtFlash > 0) {
+            Composite cOld = g.getComposite();
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.28f));
+            g.setColor(Color.WHITE);
+            g.fillRoundRect(-45, -56, 86, 82, 14, 14);
+            g.setComposite(cOld);
+        }
+    }
+
+    private static void drawDrZombossMech(Graphics2D g, Zombie z) {
+        int bob = (int) (Math.sin(z.walkPhase * 1.6) * 3.5);
+        int headDrop = z.bossHeadLowTimer > 0 ? 22 : 0;
+
+        // Colossal titanium legs spanning multiple rows!
+        g.setColor(new Color(78, 86, 104));
+        g.fillRoundRect(-32, -26, 26, 54, 10, 10);
+        g.fillRoundRect(10, -26, 26, 54, 10, 10);
+        g.setColor(new Color(44, 48, 62));
+        g.setStroke(new BasicStroke(3f));
+        g.drawRoundRect(-32, -26, 26, 54, 10, 10);
+        g.drawRoundRect(10, -26, 26, 54, 10, 10);
+        // Giant steel feet
+        g.setColor(new Color(108, 118, 138));
+        g.fillRoundRect(-44, 16, 40, 16, 8, 8);
+        g.fillRoundRect(0, 16, 40, 16, 8, 8);
+
+        // Hulking Zombot armored torso & glowing elemental core!
+        g.setColor(new Color(94, 104, 126));
+        g.fillRoundRect(-52, -104 + bob + headDrop / 2, 100, 84, 24, 24);
+        g.setColor(new Color(42, 46, 58));
+        g.drawRoundRect(-52, -104 + bob + headDrop / 2, 100, 84, 24, 24);
+
+        // Glowing reactor core (orange when charging fire, ice-blue when charging ice!)
+        Color coreGlow = z.nextSphereIsFire ? new Color(255, 128, 34) : new Color(84, 214, 255);
+        g.setColor(coreGlow);
+        g.fillOval(-22, -76 + bob + headDrop / 2, 34, 34);
+        g.setColor(Color.WHITE);
+        g.fillOval(-12, -66 + bob + headDrop / 2, 14, 14);
+
+        // Mechanical claw arm
+        g.setColor(new Color(118, 128, 148));
+        g.fillRoundRect(-74, -68 + bob + headDrop, 32, 20, 8, 8);
+        g.setColor(new Color(214, 58, 52));
+        g.fillPolygon(new int[]{-74, -90, -74}, new int[]{-68 + bob + headDrop, -62 + bob + headDrop, -56 + bob + headDrop}, 3);
+
+        // Zombot Skull Head & Glass Cockpit Dome with Dr. Zomboss inside!
+        int hy = -148 + bob + headDrop;
+        // Translucent purple-cyan glass dome
+        g.setColor(new Color(138, 224, 255, 145));
+        g.fillArc(-38, hy - 18, 76, 68, 0, 180);
+        g.setColor(new Color(56, 84, 118));
+        g.setStroke(new BasicStroke(2.8f));
+        g.drawArc(-38, hy - 18, 76, 68, 0, 180);
+
+        // Dr. Zomboss inside cockpit (giant brain cranium + white lab coat!)
+        g.setColor(Color.WHITE);
+        g.fillRoundRect(-16, hy + 4, 32, 16, 6, 6);
+        g.setColor(new Color(132, 174, 122));
+        g.fillOval(-14, hy - 8, 28, 20);
+        g.setColor(new Color(238, 136, 168));
+        g.fillOval(-18, hy - 22, 36, 20); // Giant pink brain!
+        g.setColor(new Color(168, 68, 98));
+        g.drawArc(-14, hy - 18, 14, 10, 20, 150);
+        g.drawArc(0, hy - 18, 14, 10, 20, 150);
+
+        // Giant glowing Zombot robot eyes & jaw cannon!
+        g.setColor(new Color(126, 136, 158));
+        g.fillRoundRect(-44, hy + 12, 84, 38, 14, 14);
+        g.setColor(new Color(38, 42, 54));
+        g.drawRoundRect(-44, hy + 12, 84, 38, 14, 14);
+        g.setColor(new Color(255, 232, 64));
+        g.fillOval(-36, hy + 18, 20, 18);
+        g.fillOval(-8, hy + 20, 16, 15);
+        g.setColor(new Color(224, 36, 36));
+        g.fillOval(-30, hy + 23, 8, 8);
+        g.fillOval(-3, hy + 24, 7, 7);
+
+        if (z.hurtFlash > 0) {
+            Composite cOld = g.getComposite();
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.30f));
+            g.setColor(Color.WHITE);
+            g.fillRoundRect(-60, hy - 20, 114, 168, 24, 24);
             g.setComposite(cOld);
         }
     }
@@ -1390,7 +1881,6 @@ public final class SpriteRenderer {
                 g.fillOval((int) p.x - 4, (int) p.y - 5, 6, 6);
             }
             case MELON -> {
-                // Ground shadow tracks x along groundY!
                 g.setColor(new Color(0, 0, 0, 58));
                 g.fillOval((int) p.x - 15, (int) p.groundY + 14, 30, 10);
 
@@ -1399,6 +1889,51 @@ public final class SpriteRenderer {
                 g.rotate(p.rotation);
                 drawMelonBall(g, 0, 0, 16);
                 g.setTransform(old);
+            }
+            case WINTER_MELON -> {
+                g.setColor(new Color(98, 214, 255, 95));
+                g.fillOval((int) p.x - 22, (int) p.y - 20, 44, 40);
+                g.setColor(new Color(0, 0, 0, 58));
+                g.fillOval((int) p.x - 15, (int) p.groundY + 14, 30, 10);
+
+                AffineTransform old = g.getTransform();
+                g.translate(p.x, p.y);
+                g.rotate(p.rotation);
+                drawWinterMelonBall(g, 0, 0, 17);
+                g.setTransform(old);
+            }
+            case SPIKE -> {
+                AffineTransform old = g.getTransform();
+                g.translate(p.x, p.y);
+                g.rotate(p.rotation);
+                g.setColor(new Color(238, 232, 210));
+                g.fillPolygon(new int[]{-11, 13, -11}, new int[]{-5, 0, 5}, 3);
+                g.setColor(new Color(228, 48, 56));
+                g.fillPolygon(new int[]{2, 13, 2}, new int[]{-3, 0, 3}, 3);
+                g.setColor(new Color(96, 52, 36));
+                g.setStroke(new BasicStroke(1.6f));
+                g.drawPolygon(new int[]{-11, 13, -11}, new int[]{-5, 0, 5}, 3);
+                g.setTransform(old);
+            }
+            case ZOMBOSS_FIREBALL -> {
+                g.setColor(new Color(255, 86, 18, 150));
+                g.fillOval((int) p.x - 36, (int) p.y - 38, 76, 76);
+                g.setColor(new Color(238, 62, 18));
+                g.fillOval((int) p.x - 30, (int) p.y - 30, 60, 60);
+                g.setColor(new Color(255, 196, 38));
+                g.fillOval((int) p.x - 21, (int) p.y - 21, 42, 42);
+                g.setColor(new Color(255, 250, 182));
+                g.fillOval((int) p.x - 11, (int) p.y - 11, 22, 22);
+            }
+            case ZOMBOSS_ICEBALL -> {
+                g.setColor(new Color(98, 214, 255, 150));
+                g.fillOval((int) p.x - 36, (int) p.y - 38, 76, 76);
+                g.setColor(new Color(58, 168, 238));
+                g.fillOval((int) p.x - 30, (int) p.y - 30, 60, 60);
+                g.setColor(new Color(196, 244, 255));
+                g.fillOval((int) p.x - 21, (int) p.y - 21, 42, 42);
+                g.setColor(Color.WHITE);
+                g.fillOval((int) p.x - 11, (int) p.y - 11, 22, 22);
             }
             case BOWLING_NORMAL, BOWLING_EXPLODE -> {
                 g.setColor(new Color(0, 0, 0, 58));
@@ -1431,6 +1966,7 @@ public final class SpriteRenderer {
             case COIN_SILVER -> drawCoinIcon(g, s.x, s.y, 14.0, false, s.phase);
             case COIN_GOLD -> drawCoinIcon(g, s.x, s.y, 16.5, true, s.phase);
             case PLANT_FOOD -> drawPlantFoodLeaf(g, s.x, s.y, 1.05 + Math.sin(s.phase * 1.4) * 0.08);
+            case ZEN_SPROUT -> drawZenSproutIcon(g, s.x, s.y, 1.0 + Math.sin(s.phase * 1.5) * 0.07);
         }
 
         g.setComposite(oldComp);
@@ -1638,50 +2174,65 @@ public final class SpriteRenderer {
         g.setComposite(oldComp);
     }
 
+    public static void drawZenSproutIcon(Graphics2D g, double cx, double cy, double scale) {
+        AffineTransform old = g.getTransform();
+        g.translate(cx, cy);
+        g.scale(scale, scale);
+
+        g.setColor(new Color(255, 232, 92, 130));
+        g.fillOval(-22, -22, 44, 44);
+        // Terracotta pot
+        g.setColor(new Color(204, 106, 54));
+        g.fillPolygon(new int[]{-12, 12, 9, -9}, new int[]{0, 0, 15, 15}, 4);
+        g.setColor(new Color(224, 126, 68));
+        g.fillRoundRect(-14, -4, 28, 6, 4, 4);
+        // Bright green sprout leaves!
+        g.setColor(new Color(82, 218, 68));
+        g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawLine(0, -4, 0, -15);
+        g.fillOval(-12, -18, 12, 8);
+        g.fillOval(0, -18, 12, 8);
+        g.setTransform(old);
+    }
+
     public static void drawCrazyDave(Graphics2D g, int x, int y, String quote) {
-        // Speech bubble + Crazy Dave portrait with saucepan hat!
-        g.setColor(new Color(20, 16, 12, 185));
-        g.fillRoundRect(x, y, 660, 86, 20, 20);
+        g.setColor(new Color(20, 16, 12, 195));
+        g.fillRoundRect(x, y, 680, 92, 20, 20);
         g.setColor(new Color(248, 238, 210));
-        g.fillRoundRect(x + 4, y + 4, 652, 78, 16, 16);
+        g.fillRoundRect(x + 4, y + 4, 672, 84, 16, 16);
         g.setColor(Constants.WOOD_MID);
         g.setStroke(new BasicStroke(3f));
-        g.drawRoundRect(x + 4, y + 4, 652, 78, 16, 16);
+        g.drawRoundRect(x + 4, y + 4, 672, 84, 16, 16);
 
-        // Crazy Dave avatar circle
-        int dx = x + 46;
-        int dy = y + 46;
-        g.setColor(new Color(102, 158, 214));
-        g.fillOval(dx - 32, dy - 30, 64, 60);
-        // Face
-        g.setColor(new Color(242, 198, 158));
-        g.fillOval(dx - 20, dy - 16, 40, 38);
-        // Bushy beard
-        g.setColor(new Color(122, 74, 38));
-        g.fillArc(dx - 21, dy - 4, 42, 30, 180, 180);
-        // Googly eyes
-        g.setColor(Color.WHITE);
-        g.fillOval(dx - 13, dy - 8, 11, 11);
-        g.fillOval(dx + 2, dy - 7, 9, 9);
-        g.setColor(Color.BLACK);
-        g.fillOval(dx - 9, dy - 4, 4, 4);
-        g.fillOval(dx + 5, dy - 4, 3, 3);
-        // Iconic metal saucepan pot on head!
-        g.setColor(new Color(176, 186, 198));
-        g.fillRoundRect(dx - 22, dy - 32, 44, 20, 6, 6);
-        g.setColor(new Color(62, 68, 76));
-        g.setStroke(new BasicStroke(3.5f));
-        g.drawLine(dx + 20, dy - 24, dx + 36, dy - 28);
-        g.setStroke(new BasicStroke(2f));
+        BufferedImage daveImg = AssetLoader.get("crazy_dave.png");
+        if (daveImg != null) {
+            g.drawImage(daveImg, x + 10, y + 8, 76, 76, null);
+        } else {
+            int dx = x + 48;
+            int dy = y + 48;
+            g.setColor(new Color(102, 158, 214));
+            g.fillOval(dx - 32, dy - 30, 64, 60);
+            g.setColor(new Color(242, 198, 158));
+            g.fillOval(dx - 20, dy - 16, 40, 38);
+            g.setColor(new Color(122, 74, 38));
+            g.fillArc(dx - 21, dy - 4, 42, 30, 180, 180);
+            g.setColor(Color.WHITE);
+            g.fillOval(dx - 13, dy - 8, 11, 11);
+            g.fillOval(dx + 2, dy - 7, 9, 9);
+            g.setColor(Color.BLACK);
+            g.fillOval(dx - 9, dy - 4, 4, 4);
+            g.fillOval(dx + 5, dy - 4, 3, 3);
+            g.setColor(new Color(176, 186, 198));
+            g.fillRoundRect(dx - 22, dy - 32, 44, 20, 6, 6);
+        }
 
-        // Quote text (wrapped across 2 lines if needed)
         g.setColor(new Color(156, 76, 22));
         g.setFont(Constants.fontBold(14));
-        g.drawString("Безумный Дэйв:", x + 92, y + 26);
+        g.drawString("Безумный Дэйв:", x + 96, y + 26);
 
         g.setColor(new Color(42, 32, 22));
         g.setFont(Constants.fontPlain(14));
-        drawWrappedString(g, quote, x + 92, y + 47, 548, 19);
+        drawWrappedString(g, quote, x + 96, y + 47, 566, 19);
     }
 
     public static void drawGoldenTrophy(Graphics2D g, double cx, double cy, double scale) {

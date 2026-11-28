@@ -270,13 +270,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
     _snwprintf(baseDir, MAX_PATH, L"%ls\\PlantsVsZombiesJava", appData);
     CreateDirectoryW(baseDir, NULL);
 
-    /* Always extract fresh v2.0 PlantsVsZombies-v2.jar (~150 KB, <2ms) */
+    /* Always extract fresh v3.0 PlantsVsZombies-v3.jar */
     wchar_t jarPath[MAX_PATH];
-    _snwprintf(jarPath, MAX_PATH, L"%ls\\PlantsVsZombies-v2.jar", baseDir);
+    _snwprintf(jarPath, MAX_PATH, L"%ls\\PlantsVsZombies-v3.jar", baseDir);
     if (!extract_slice_to_file(self, footer.jar_offset, footer.jar_size, jarPath)) {
         if (!file_exists_w(jarPath) || file_size_w(jarPath) != footer.jar_size) {
             fclose(self);
-            MessageBoxW(NULL, L"Не удалось распаковать игровой JAR-архив.", L"Plants vs. Zombies 2.0", MB_ICONERROR);
+            MessageBoxW(NULL, L"Не удалось распаковать игровой JAR-архив.", L"Plants vs. Zombies 3.0", MB_ICONERROR);
             return 1;
         }
     }

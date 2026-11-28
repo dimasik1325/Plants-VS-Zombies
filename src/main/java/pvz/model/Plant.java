@@ -61,7 +61,7 @@ public class Plant {
         if (type == PlantType.SUNFLOWER || type == PlantType.TWIN_SUNFLOWER || type == PlantType.SUN_SHROOM) {
             // Fast first sun (3.8..5.0 sec)!
             this.actionTimer = 3.8 + Math.random() * 1.2;
-        } else if (type == PlantType.MELON_PULT) {
+        } else if (type == PlantType.MELON_PULT || type == PlantType.WINTER_MELON) {
             this.actionTimer = 0.9 + Math.random() * 0.35;
         } else {
             this.actionTimer = 0.45 + Math.random() * 0.30;
@@ -83,6 +83,9 @@ public class Plant {
         }
         if (type == PlantType.JALAPENO) {
             return Math.min(1.0, age / 0.88);
+        }
+        if (type == PlantType.DOOM_SHROOM) {
+            return Math.min(1.0, age / 1.02);
         }
         return 0.0;
     }

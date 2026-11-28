@@ -26,6 +26,10 @@ public final class SoundEngine {
         CHOMP,
         BIG_CHOMP,
         SQUASH,
+        SPLASH,
+        POP,
+        DOOM,
+        ACHIEVEMENT,
         EXPLOSION,
         MOWER,
         SIREN,
@@ -290,6 +294,29 @@ public final class SoundEngine {
             double rumble = Math.sin(2 * Math.PI * (95 * Math.exp(-t * 3.5)) * t) * Math.exp(-t * 4.8) * 0.52;
             double blast = (rng.nextDouble() * 2 - 1) * Math.exp(-t * 7.5) * 0.42;
             return rumble + blast;
+        }));
+
+        CACHE.put(Sfx.SPLASH, synth(0.28, (t, d) -> {
+            double bubble = Math.sin(2 * Math.PI * (240 + 360 * t) * t) * Math.exp(-t * 12.0) * 0.25;
+            double spray = (rng.nextDouble() * 2 - 1) * Math.exp(-t * 14.0) * 0.28;
+            return bubble + spray;
+        }));
+
+        CACHE.put(Sfx.POP, synth(0.10, (t, d) ->
+            Math.sin(2 * Math.PI * (780 - 520 * (t / d)) * t) * Math.exp(-t * 28.0) * 0.42
+        ));
+
+        CACHE.put(Sfx.DOOM, synth(0.92, (t, d) -> {
+            double sub = Math.sin(2 * Math.PI * (64 * Math.exp(-t * 1.9)) * t) * Math.exp(-t * 2.6) * 0.65;
+            double roar = (rng.nextDouble() * 2 - 1) * Math.exp(-t * 4.2) * 0.48;
+            return sub + roar;
+        }));
+
+        CACHE.put(Sfx.ACHIEVEMENT, synth(0.65, (t, d) -> {
+            double f = t < 0.16 ? 587.33 : (t < 0.32 ? 783.99 : 1174.66);
+            double lt = t < 0.16 ? t : (t < 0.32 ? t - 0.16 : t - 0.32);
+            return (Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(4 * Math.PI * f * t))
+                * Math.exp(-lt * 6.5) * 0.34;
         }));
 
         CACHE.put(Sfx.MOWER, synth(0.50, (t, d) -> {

@@ -20,6 +20,11 @@ else
     "$JAVA_BIN" -jar "$ECJ_JAR" -17 -encoding UTF-8 -d build/classes src/main/java/pvz
 fi
 
+if [ -d "src/main/resources/assets" ]; then
+    mkdir -p build/classes/assets
+    cp -r src/main/resources/assets/* build/classes/assets/
+fi
+
 echo "[2/4] Packaging executable release/PlantsVsZombies.jar..."
 python3 - <<'PY'
 import os, zipfile

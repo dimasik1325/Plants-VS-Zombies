@@ -12,6 +12,10 @@ public class Projectile {
         FIREBALL,
         SPORE,
         MELON,
+        WINTER_MELON,
+        SPIKE,
+        ZOMBOSS_FIREBALL,
+        ZOMBOSS_ICEBALL,
         BOWLING_NORMAL,
         BOWLING_EXPLODE
     }
@@ -31,7 +35,13 @@ public class Projectile {
     public boolean dead = false;
     public int lastTorchCol = -1;
 
-    // Parabolic lob fields (MELON)
+    // Homing spike target (CATTAIL)
+    public Zombie homingTarget = null;
+
+    // Zomboss rolling elemental sphere HP
+    public double sphereHp = 240.0;
+
+    // Parabolic lob fields (MELON / WINTER_MELON)
     public double startX;
     public double startY;
     public double targetX;
@@ -67,7 +77,15 @@ public class Projectile {
     }
 
     public static Projectile melon(int row, double startX, double startY, double targetX) {
-        Projectile p = new Projectile(Kind.MELON, row, startX, startY, 0.0, 86, 1500.0);
+        return createLobMelon(Kind.MELON, row, startX, startY, targetX, 86);
+    }
+
+    public static Projectile winterMelon(int row, double startX, double startY, double targetX) {
+        return createLobMelon(Kind.WINTER_MELON, row, startX, startY, targetX, 94);
+    }
+
+    private static Projectile createLobMelon(Kind kind, int row, double startX, double startY, double targetX, int dmg) {
+        Projectile p = new Projectile(kind, row, startX, startY, 0.0, dmg, 1500.0);
         p.startX = startX;
         p.startY = startY;
         p.targetX = Math.max(startX + 50.0, targetX);
@@ -78,28 +96,44 @@ public class Projectile {
         return p;
     }
 
+    public static Projectile homingSpike(int row, double x, double y, Zombie target) {
+        Projectile p = new Projectile(Kind.SPIKE, row, x, y, 390.0, 26, 2200.0);
+        p.homingTarget = target;
+        return p;
+    }
+
+    public static Projectile zombossSphere(int row, double x, boolean fire) {
+        Projectile p = new Projectile(fire ? Kind.ZOMBOSS_FIREBALL : Kind.ZOMBOSS_ICEBALL,
+            row, x, Constants.cellCenterY(row) - 4.0, -112.0, 9999, 1800.0);
+        p.sphereHp = 220.0;
+        return p;
+    }
+
     public static Projectile bowlingNut(int row, double x, boolean explosive) {
         double y = Constants.cellCenterY(row) + 4.0;
         return new Projectile(explosive ? Kind.BOWLING_EXPLODE : Kind.BOWLING_NORMAL,
             row, x, y, 265.0, explosive ? 1800 : 580, 2000.0);
     }
 
-    public void igniteViaTorchwood(int torchCol) {
+    public boolean isZombossSphere() {
+        return kind == Kind.ZOMBOSS_FIREBALL || kind == Kind.ZOMBOSS_ICEBALL;
+    }
+
+    public void igniteViaTorchwood(int torchCol, boolean bluePlasma) {
         if (lastTorchCol == torchCol) return;
         lastTorchCol = torchCol;
         if (kind == Kind.SNOW_PEA) {
-            // Frost pea melts into normal pea when passing Torchwood (classic PvZ rule!)
             kind = Kind.PEA;
             damage = 22;
-        } else if (kind == Kind.PEA) {
+        } else if (kind == Kind.PEA || kind == Kind.FIREBALL) {
             kind = Kind.FIREBALL;
-            damage = 44;
+            damage = bluePlasma ? 66 : 44;
         }
     }
 
     /** Returns true if a lobbed projectile just impacted the ground this frame. */
     public boolean update(double dt) {
-        if (kind == Kind.MELON) {
+        if (kind == Kind.MELON || kind == Kind.WINTER_MELON) {
             flightElapsed += dt;
             rotation += 7.5 * dt;
             double t = Math.min(1.0, flightElapsed / flightDuration);
@@ -109,6 +143,37 @@ public class Projectile {
             if (t >= 1.0) {
                 dead = true;
                 return true;
+            }
+            return false;
+        }
+
+        if (kind == Kind.SPIKE) {
+            double speed = 420.0;
+            if (homingTarget != null && !homingTarget.dead && !homingTarget.charred) {
+                double ty = homingTarget.hasBalloon ? (homingTarget.y - 38.0) : (homingTarget.y - 16.0);
+                double dx = homingTarget.x - x;
+                double dy = ty - y;
+                double dist = Math.max(1.0, Math.hypot(dx, dy));
+                vx = (dx / dist) * speed;
+                vy = (dy / dist) * speed;
+                rotation = Math.atan2(vy, vx);
+                int tr = Constants.screenToRow(homingTarget.baseGroundY);
+                if (tr >= 0 && tr < Constants.ROWS) row = tr;
+            }
+            x += vx * dt;
+            y += vy * dt;
+            traveled += speed * dt;
+            if (traveled >= maxRange || x < -60 || x > Constants.WIDTH + 90 || y < -60 || y > Constants.HEIGHT + 60) {
+                dead = true;
+            }
+            return false;
+        }
+
+        if (isZombossSphere()) {
+            x += vx * dt;
+            rotation -= 6.2 * dt;
+            if (x < Constants.LAWN_X - 40) {
+                dead = true;
             }
             return false;
         }
@@ -136,16 +201,14 @@ public class Projectile {
             return false;
         }
 
-        // Smoothly align Y to target lane (for Threepeater angled shots!)
+        // Straight / Threepeater converging pea / Fireball / Spore
+        x += vx * dt;
+        traveled += Math.abs(vx) * dt;
         if (Math.abs(y - targetLaneY) > 0.5) {
             double diff = targetLaneY - y;
-            double move = diff * Math.min(1.0, dt * 11.0);
-            y += move;
+            double step = Math.signum(diff) * Math.min(Math.abs(diff), 310.0 * dt);
+            y += step;
         }
-
-        double step = vx * dt;
-        x += step;
-        traveled += Math.abs(step);
         if (traveled >= maxRange || x > Constants.WIDTH + 60) {
             dead = true;
         }

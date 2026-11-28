@@ -7,10 +7,10 @@ public class Zombie {
 
     public final int id;
     public final ZombieType type;
-    public final int row;
+    public int row;
     public double x;
     public double y;
-    public final double baseGroundY;
+    public double baseGroundY;
 
     public double hp;
     public final double maxHp;
@@ -29,6 +29,10 @@ public class Zombie {
     public boolean armorBrokenNotified = false;
     public boolean armLost = false;
 
+    // Pool & Aerial mechanics (v3.0)
+    public boolean inWater = false;
+    public boolean hasBalloon = false;
+
     // Pole Vaulter
     public boolean hasPole;
     public double vaultTimer = 0.0;
@@ -45,6 +49,11 @@ public class Zombie {
     public Plant smashTarget = null;
     public boolean smashDealt = false;
     public boolean impThrown = false;
+
+    // Dr. Zomboss (Zombot Mech Boss!)
+    public double bossActionTimer = 4.5;
+    public double bossHeadLowTimer = 0.0;
+    public boolean nextSphereIsFire = true;
 
     // Imp airborne trajectory when thrown by Gargantuar
     public boolean airborne = false;
@@ -72,6 +81,7 @@ public class Zombie {
         this.maxArmorHp = type.armorHp;
         this.armorHp = maxArmorHp;
         this.hasPole = (type == ZombieType.POLE_VAULTER);
+        this.hasBalloon = (type == ZombieType.BALLOON);
         this.walkPhase = Math.random() * Math.PI * 2;
         this.speedVariance = 0.94 + Math.random() * 0.12;
         if (maxArmorHp <= 0) {
@@ -94,6 +104,18 @@ public class Zombie {
         return !dead && !charred && !airborne;
     }
 
+    public boolean isSubmergedSnorkel() {
+        return type == ZombieType.SNORKEL && inWater && !eating && !dead && !charred;
+    }
+
+    /** Dr. Zomboss's colossal Zombot mech spans 3 adjacent lanes (row-1 .. row+1)! */
+    public boolean occupiesRow(int testRow) {
+        if (type == ZombieType.DR_ZOMBOSS) {
+            return Math.abs(testRow - row) <= 1;
+        }
+        return this.row == testRow;
+    }
+
     public double totalCurrentHp() {
         return Math.max(0, hp + armorHp);
     }
@@ -103,6 +125,7 @@ public class Zombie {
     }
 
     public void applyChill(double seconds) {
+        if (type == ZombieType.ZOMBONI || type == ZombieType.DR_ZOMBOSS) return;
         chillTimer = Math.max(chillTimer, seconds);
     }
 
@@ -133,7 +156,8 @@ public class Zombie {
             hp -= dmg;
             if (hp <= 0) {
                 hp = 0;
-                if (explosive && type != ZombieType.GARGANTUAR) {
+                if (explosive && type != ZombieType.GARGANTUAR
+                        && type != ZombieType.ZOMBONI && type != ZombieType.DR_ZOMBOSS) {
                     charred = true;
                     charredTimer = 0.92;
                 } else {
@@ -145,9 +169,12 @@ public class Zombie {
     }
 
     public double currentSpeed() {
+        if (type == ZombieType.DR_ZOMBOSS) return 0.0;
         double spd = type.speedPxPerSec * speedVariance * difficultySpeedMult;
         if (type == ZombieType.POLE_VAULTER && !hasPole) {
             spd = 13.2 * speedVariance * difficultySpeedMult;
+        } else if (type == ZombieType.BALLOON && !hasBalloon) {
+            spd = 13.5 * speedVariance * difficultySpeedMult;
         } else if (type == ZombieType.NEWSPAPER && enraged) {
             spd = 28.5 * speedVariance * difficultySpeedMult;
         }

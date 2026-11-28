@@ -299,15 +299,15 @@ public final class WebPortalServer {
                   <div class="downloads">
                     <a class="btn btn-main" href="download/PlantsVsZombies.exe" download>
                       ⬇ Скачать PlantsVsZombies.exe
-                      <span>Windows x64 • Автономный со встроенной Java 21 (%s)</span>
+                      <span>Windows x64 • Автономный со встроенной Java 21 (__EXE_SIZE__)</span>
                     </a>
                     <a class="btn btn-sec" href="download/PlantsVsZombies-Lite.exe" download>
                       ⬇ PlantsVsZombies-Lite.exe
-                      <span>Если Java 17+ уже установлена (%s)</span>
+                      <span>Если Java 17+ уже установлена (__LITE_SIZE__)</span>
                     </a>
                     <a class="btn btn-sec" href="download/PlantsVsZombies.jar" download>
                       ⬇ PlantsVsZombies.jar
-                      <span>Кроссплатформенный JAR (%s)</span>
+                      <span>Кроссплатформенный JAR (__JAR_SIZE__)</span>
                     </a>
                   </div>
                 </div>
@@ -359,7 +359,10 @@ public final class WebPortalServer {
               </script>
             </body>
             </html>
-            """.formatted(exeSize, liteSize, jarSize);
+            """
+            .replace("__EXE_SIZE__", exeSize)
+            .replace("__LITE_SIZE__", liteSize)
+            .replace("__JAR_SIZE__", jarSize);
     }
 
     private static Map<String, String> parseQuery(String q) {

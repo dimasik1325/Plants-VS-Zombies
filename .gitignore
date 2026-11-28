@@ -1,0 +1,8 @@
+# Compiled classes and temp build directories
+target/
+build/
+out/
+.idea/
+*.iml
+*.log
+.DS_Store

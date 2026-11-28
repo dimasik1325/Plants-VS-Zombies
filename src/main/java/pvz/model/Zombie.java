@@ -1,0 +1,163 @@
+package pvz.model;
+
+import pvz.core.Constants;
+
+public class Zombie {
+    private static int NEXT_ID = 1;
+
+    public final int id;
+    public final ZombieType type;
+    public final int row;
+    public double x;
+    public double y;
+    public final double baseGroundY;
+
+    public double hp;
+    public final double maxHp;
+    public double armorHp;
+    public final double maxArmorHp;
+
+    public double walkPhase;
+    public double chillTimer = 0.0;
+    public double hurtFlash = 0.0;
+    public boolean eating = false;
+    public double chompSoundCooldown = 0.0;
+
+    // Damage milestones for spawning limb/helmet particles once
+    public boolean armorBrokenNotified = false;
+    public boolean armLost = false;
+
+    // Pole Vaulter
+    public boolean hasPole;
+    public double vaultTimer = 0.0;
+    public double vaultStartX = 0.0;
+    public double vaultEndX = 0.0;
+    public static final double VAULT_DURATION = 0.62;
+
+    // Newspaper Zombie
+    public boolean enraged = false;
+    public double rageStunTimer = 0.0;
+
+    // Gargantuar
+    public double smashTimer = 0.0;
+    public Plant smashTarget = null;
+    public boolean smashDealt = false;
+    public boolean impThrown = false;
+
+    // Imp airborne trajectory when thrown by Gargantuar
+    public boolean airborne = false;
+    public double airElapsed = 0.0;
+    public double airDuration = 0.72;
+    public double airStartX = 0.0;
+    public double airTargetX = 0.0;
+
+    // Explosive charred death animation
+    public boolean charred = false;
+    public double charredTimer = 0.0;
+    public boolean dead = false;
+
+    // Speed slight natural variation so zombies don't overlap identically
+    private final double speedVariance;
+
+    public Zombie(ZombieType type, int row, double spawnX) {
+        this.id = NEXT_ID++;
+        this.type = type;
+        this.row = row;
+        this.x = spawnX;
+        this.baseGroundY = Constants.cellCenterY(row);
+        this.y = baseGroundY;
+        this.maxHp = type.baseHp;
+        this.hp = maxHp;
+        this.maxArmorHp = type.armorHp;
+        this.armorHp = maxArmorHp;
+        this.hasPole = (type == ZombieType.POLE_VAULTER);
+        this.walkPhase = Math.random() * Math.PI * 2;
+        this.speedVariance = 0.94 + Math.random() * 0.12;
+        if (maxArmorHp <= 0) {
+            this.armorBrokenNotified = true;
+        }
+    }
+
+    public static Zombie thrownImp(int row, double startX, double targetX) {
+        Zombie imp = new Zombie(ZombieType.IMP, row, startX);
+        imp.airborne = true;
+        imp.airElapsed = 0.0;
+        imp.airDuration = 0.75;
+        imp.airStartX = startX;
+        imp.airTargetX = targetX;
+        return imp;
+    }
+
+    public boolean isTargetable() {
+        return !dead && !charred && !airborne;
+    }
+
+    public void applyChill(double seconds) {
+        chillTimer = Math.max(chillTimer, seconds);
+    }
+
+    /**
+     * Applies damage; returns true if armor JUST broke on this hit.
+     */
+    public boolean takeDamage(double dmg, boolean explosive) {
+        if (dead || charred) return false;
+        hurtFlash = 0.11;
+        boolean justBrokeArmor = false;
+
+        if (armorHp > 0) {
+            if (dmg <= armorHp) {
+                armorHp -= dmg;
+                dmg = 0;
+            } else {
+                dmg -= armorHp;
+                armorHp = 0;
+            }
+            if (armorHp <= 0 && !armorBrokenNotified) {
+                armorBrokenNotified = true;
+                justBrokeArmor = true;
+                if (type == ZombieType.NEWSPAPER && !enraged) {
+                    enraged = true;
+                    rageStunTimer = 0.58;
+                }
+            }
+        }
+
+        if (dmg > 0) {
+            hp -= dmg;
+            if (hp <= 0) {
+                hp = 0;
+                if (explosive && type != ZombieType.GARGANTUAR) {
+                    charred = true;
+                    charredTimer = 0.92;
+                } else {
+                    dead = true;
+                }
+            }
+        }
+        return justBrokeArmor;
+    }
+
+    public double currentSpeed() {
+        double spd = type.speedPxPerSec * speedVariance;
+        if (type == ZombieType.POLE_VAULTER && !hasPole) {
+            spd = 18.5 * speedVariance;
+        } else if (type == ZombieType.NEWSPAPER && enraged) {
+            spd = 40.0 * speedVariance;
+        }
+        if (chillTimer > 0) {
+            spd *= 0.5;
+        }
+        return spd;
+    }
+
+    public double currentDps() {
+        double d = type.dps;
+        if (type == ZombieType.NEWSPAPER && enraged) {
+            d *= 1.85;
+        }
+        if (chillTimer > 0) {
+            d *= 0.5;
+        }
+        return d;
+    }
+}

@@ -6,8 +6,8 @@ import java.awt.Font;
 public final class Constants {
     private Constants() {}
 
-    public static final String GAME_TITLE = "Plants vs. Zombies — Java Edition";
-    public static final String VERSION = "1.0.0";
+    public static final String GAME_TITLE = "Plants vs. Zombies — Java Edition v2.0";
+    public static final String VERSION = "2.0.0";
 
     // Logical canvas dimensions (scaled dynamically to window size)
     public static final int WIDTH = 1180;
@@ -23,12 +23,17 @@ public final class Constants {
     public static final int LAWN_W = COLS * CELL_W;  // 828
     public static final int LAWN_H = ROWS * CELL_H;  // 520
 
-    // House breach threshold (zombies reaching x < BREACH_X trigger brain-eaten loss if mower gone)
+    // House breach threshold
     public static final double MOWER_X = 204.0;
     public static final double BREACH_X = 166.0;
 
-    // Max seed packets brought into a battle
-    public static final int MAX_SEED_SLOTS = 8;
+    // Seed slots (8 base, 9 with Crazy Dave Shop upgrade)
+    public static final int BASE_SEED_SLOTS = 8;
+    public static final int MAX_SEED_SLOTS = 9;
+    public static final int MAX_PLANT_FOOD = 4;
+
+    // Campaign size
+    public static final int TOTAL_ADVENTURE_LEVELS = 10;
 
     // Bowling red line column (columns 0..2 allowed in bowling)
     public static final int BOWLING_MAX_COL = 2;
@@ -49,7 +54,6 @@ public final class Constants {
     public static final Color BTN_GREEN = new Color(68, 162, 54);
     public static final Color BTN_GREEN_HOVER = new Color(86, 192, 68);
 
-    // Fonts (SansSerif supports Cyrillic cleanly across Windows, Linux, macOS)
     public static Font fontBold(int size) {
         return new Font(Font.SANS_SERIF, Font.BOLD, size);
     }

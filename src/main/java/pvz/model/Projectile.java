@@ -9,24 +9,27 @@ public class Projectile {
     public enum Kind {
         PEA,
         SNOW_PEA,
+        FIREBALL,
         SPORE,
         MELON,
         BOWLING_NORMAL,
         BOWLING_EXPLODE
     }
 
-    public final Kind kind;
+    public Kind kind;
     public int row;
     public double x;
     public double y;
+    public double targetLaneY;
     public double groundY;
     public double vx;
     public double vy;
-    public final int damage;
+    public int damage;
     public final double maxRange;
     public double traveled = 0.0;
     public double rotation = 0.0;
     public boolean dead = false;
+    public int lastTorchCol = -1;
 
     // Parabolic lob fields (MELON)
     public double startX;
@@ -46,28 +49,31 @@ public class Projectile {
         this.x = x;
         this.y = y;
         this.groundY = Constants.cellCenterY(row);
+        this.targetLaneY = y;
         this.vx = vx;
         this.vy = 0.0;
         this.damage = damage;
         this.maxRange = maxRange;
     }
 
-    public static Projectile pea(int row, double x, double y, boolean snow) {
-        return new Projectile(snow ? Kind.SNOW_PEA : Kind.PEA, row, x, y, 360.0, 20, 1400.0);
+    public static Projectile pea(int row, double x, double startY, boolean snow) {
+        Projectile p = new Projectile(snow ? Kind.SNOW_PEA : Kind.PEA, row, x, startY, 370.0, 22, 1400.0);
+        p.targetLaneY = Constants.cellCenterY(row) - 16.0;
+        return p;
     }
 
     public static Projectile spore(int row, double x, double y) {
-        return new Projectile(Kind.SPORE, row, x, y, 330.0, 20, Constants.CELL_W * 3.55);
+        return new Projectile(Kind.SPORE, row, x, y, 340.0, 20, Constants.CELL_W * 4.0);
     }
 
     public static Projectile melon(int row, double startX, double startY, double targetX) {
-        Projectile p = new Projectile(Kind.MELON, row, startX, startY, 0.0, 80, 1500.0);
+        Projectile p = new Projectile(Kind.MELON, row, startX, startY, 0.0, 86, 1500.0);
         p.startX = startX;
         p.startY = startY;
-        p.targetX = Math.max(startX + 60.0, targetX);
+        p.targetX = Math.max(startX + 50.0, targetX);
         p.groundY = Constants.cellCenterY(row) + 6.0;
         double dist = Math.abs(p.targetX - startX);
-        p.flightDuration = Math.max(0.48, Math.min(0.86, dist / 520.0));
+        p.flightDuration = Math.max(0.46, Math.min(0.84, dist / 530.0));
         p.arcHeight = 95.0 + dist * 0.11;
         return p;
     }
@@ -75,7 +81,20 @@ public class Projectile {
     public static Projectile bowlingNut(int row, double x, boolean explosive) {
         double y = Constants.cellCenterY(row) + 4.0;
         return new Projectile(explosive ? Kind.BOWLING_EXPLODE : Kind.BOWLING_NORMAL,
-            row, x, y, 255.0, explosive ? 1800 : 560, 2000.0);
+            row, x, y, 265.0, explosive ? 1800 : 580, 2000.0);
+    }
+
+    public void igniteViaTorchwood(int torchCol) {
+        if (lastTorchCol == torchCol) return;
+        lastTorchCol = torchCol;
+        if (kind == Kind.SNOW_PEA) {
+            // Frost pea melts into normal pea when passing Torchwood (classic PvZ rule!)
+            kind = Kind.PEA;
+            damage = 22;
+        } else if (kind == Kind.PEA) {
+            kind = Kind.FIREBALL;
+            damage = 44;
+        }
     }
 
     /** Returns true if a lobbed projectile just impacted the ground this frame. */
@@ -115,6 +134,13 @@ public class Projectile {
                 dead = true;
             }
             return false;
+        }
+
+        // Smoothly align Y to target lane (for Threepeater angled shots!)
+        if (Math.abs(y - targetLaneY) > 0.5) {
+            double diff = targetLaneY - y;
+            double move = diff * Math.min(1.0, dt * 11.0);
+            y += move;
         }
 
         double step = vx * dt;

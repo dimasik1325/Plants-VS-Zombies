@@ -1,8 +1,8 @@
 1 ICON "icon.ico"
 
 1 VERSIONINFO
-FILEVERSION     1,0,0,0
-PRODUCTVERSION  1,0,0,0
+FILEVERSION     2,0,0,0
+PRODUCTVERSION  2,0,0,0
 FILEOS          0x00040004L
 FILETYPE        0x00000001L
 BEGIN
@@ -11,12 +11,12 @@ BEGIN
         BLOCK "041904B0"
         BEGIN
             VALUE "CompanyName",      "Plants vs. Zombies Java Edition\0"
-            VALUE "FileDescription",  "Plants vs. Zombies (Java Edition)\0"
-            VALUE "FileVersion",      "1.0.0\0"
+            VALUE "FileDescription",  "Plants vs. Zombies 2.0 (Java Edition)\0"
+            VALUE "FileVersion",      "2.0.0\0"
             VALUE "InternalName",     "PlantsVsZombies\0"
             VALUE "OriginalFilename", "PlantsVsZombies.exe\0"
-            VALUE "ProductName",      "Plants vs. Zombies — Java Edition\0"
-            VALUE "ProductVersion",   "1.0.0\0"
+            VALUE "ProductName",      "Plants vs. Zombies 2.0 — Java Edition\0"
+            VALUE "ProductVersion",   "2.0.0\0"
         END
     END
     BLOCK "VarFileInfo"

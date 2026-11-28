@@ -9,6 +9,7 @@ ECJ_JAR="${ECJ_JAR:-/tmp/tools/ecj.jar}"
 ZIG_BIN="${ZIG_BIN:-/tmp/tools/zig/ziglang/zig}"
 WIN_JRE_WHL="${WIN_JRE_WHL:-/tmp/tools/jdk4py-win64.whl}"
 
+rm -rf build/classes
 mkdir -p build/classes release launcher-win
 
 echo "[1/4] Compiling Java 17 sources..."

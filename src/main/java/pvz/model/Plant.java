@@ -6,11 +6,12 @@ public class Plant {
     public final PlantType type;
     public final int row;
     public final int col;
-    public final double x;
-    public final double y;
+    public double x;
+    public double y;
+    public final double baseGroundY;
 
     public double hp;
-    public final double maxHp;
+    public double maxHp;
 
     public double age = 0.0;
     public double swayPhase;
@@ -28,6 +29,19 @@ public class Plant {
     public double chewTimer = 0.0;
     public double lungeAnim = 0.0;
 
+    // Squash leap attack
+    public boolean squashJumping = false;
+    public double squashTimer = 0.0;
+    public double squashStartX = 0.0;
+    public double squashTargetX = 0.0;
+    public static final double SQUASH_DURATION = 0.56;
+
+    // Plant Food super-boost states!
+    public double plantFoodTimer = 0.0;
+    public double barrageCooldown = 0.0;
+    public boolean knightArmor = false;     // Wall-nut permanent knight armor
+    public boolean bluePlasmaFlame = false; // Torchwood permanent 3x blue fire
+
     // Visual feedback
     public double shootAnim = 0.0;
     public double hurtFlash = 0.0;
@@ -38,18 +52,19 @@ public class Plant {
         this.row = row;
         this.col = col;
         this.x = Constants.cellCenterX(col);
-        this.y = Constants.cellCenterY(row);
+        this.baseGroundY = Constants.cellCenterY(row);
+        this.y = baseGroundY;
         this.maxHp = type.maxHp;
         this.hp = maxHp;
         this.swayPhase = Math.random() * Math.PI * 2;
 
-        if (type == PlantType.SUNFLOWER || type == PlantType.SUN_SHROOM) {
-            // First sun comes quickly (5.5..7.5 sec), then every ~20 sec
-            this.actionTimer = 5.5 + Math.random() * 2.0;
+        if (type == PlantType.SUNFLOWER || type == PlantType.TWIN_SUNFLOWER || type == PlantType.SUN_SHROOM) {
+            // Fast first sun (3.8..5.0 sec)!
+            this.actionTimer = 3.8 + Math.random() * 1.2;
         } else if (type == PlantType.MELON_PULT) {
-            this.actionTimer = 1.1 + Math.random() * 0.4;
+            this.actionTimer = 0.9 + Math.random() * 0.35;
         } else {
-            this.actionTimer = 0.55 + Math.random() * 0.35;
+            this.actionTimer = 0.45 + Math.random() * 0.30;
         }
     }
 
@@ -64,10 +79,10 @@ public class Plant {
 
     public double fuseProgress() {
         if (type == PlantType.CHERRY_BOMB) {
-            return Math.min(1.0, age / 1.05);
+            return Math.min(1.0, age / 0.95);
         }
         if (type == PlantType.JALAPENO) {
-            return Math.min(1.0, age / 0.92);
+            return Math.min(1.0, age / 0.88);
         }
         return 0.0;
     }

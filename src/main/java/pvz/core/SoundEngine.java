@@ -14,14 +14,18 @@ public final class SoundEngine {
     public enum Sfx {
         CLICK,
         SUN,
+        COIN,
+        POWERUP,
         PLANT,
         SHOVEL,
         SHOOT,
+        FIREBALL,
         SPLAT,
         METAL_HIT,
         FREEZE,
         CHOMP,
         BIG_CHOMP,
+        SQUASH,
         EXPLOSION,
         MOWER,
         SIREN,
@@ -211,6 +215,31 @@ public final class SoundEngine {
             double localT = t < 0.09 ? t : (t < 0.18 ? t - 0.09 : t - 0.18);
             return (Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(4 * Math.PI * f * t))
                 * Math.exp(-localT * 14.0) * 0.30;
+        }));
+
+        CACHE.put(Sfx.COIN, synth(0.26, (t, d) -> {
+            double f = t < 0.08 ? 987.77 : 1318.51;
+            double lt = t < 0.08 ? t : t - 0.08;
+            return (Math.sin(2 * Math.PI * f * t) + 0.4 * Math.sin(4 * Math.PI * f * t))
+                * Math.exp(-lt * 12.0) * 0.28;
+        }));
+
+        CACHE.put(Sfx.POWERUP, synth(0.46, (t, d) -> {
+            double f = 440.0 + 660.0 * (t / d);
+            return (Math.sin(2 * Math.PI * f * t) + 0.35 * Math.sin(4 * Math.PI * f * t))
+                * Math.exp(-t * 4.2) * 0.32;
+        }));
+
+        CACHE.put(Sfx.FIREBALL, synth(0.16, (t, d) -> {
+            double noise = (rng.nextDouble() * 2 - 1) * Math.exp(-t * 18.0) * 0.26;
+            double tone = Math.sin(2 * Math.PI * (340 - 150 * (t / d)) * t) * Math.exp(-t * 16.0) * 0.24;
+            return noise + tone;
+        }));
+
+        CACHE.put(Sfx.SQUASH, synth(0.32, (t, d) -> {
+            double thud = Math.sin(2 * Math.PI * (120 * Math.exp(-t * 6.0)) * t) * Math.exp(-t * 8.0) * 0.48;
+            double noise = (rng.nextDouble() * 2 - 1) * Math.exp(-t * 16.0) * 0.28;
+            return thud + noise;
         }));
 
         CACHE.put(Sfx.PLANT, synth(0.14, (t, d) -> {

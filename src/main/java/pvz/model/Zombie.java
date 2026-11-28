@@ -17,13 +17,15 @@ public class Zombie {
     public double armorHp;
     public final double maxArmorHp;
 
+    public boolean carriesPlantFood = false;
+    public double difficultySpeedMult = 1.0;
+
     public double walkPhase;
     public double chillTimer = 0.0;
     public double hurtFlash = 0.0;
     public boolean eating = false;
     public double chompSoundCooldown = 0.0;
 
-    // Damage milestones for spawning limb/helmet particles once
     public boolean armorBrokenNotified = false;
     public boolean armLost = false;
 
@@ -56,7 +58,6 @@ public class Zombie {
     public double charredTimer = 0.0;
     public boolean dead = false;
 
-    // Speed slight natural variation so zombies don't overlap identically
     private final double speedVariance;
 
     public Zombie(ZombieType type, int row, double spawnX) {
@@ -78,8 +79,9 @@ public class Zombie {
         }
     }
 
-    public static Zombie thrownImp(int row, double startX, double targetX) {
+    public static Zombie thrownImp(int row, double startX, double targetX, double diffSpeed) {
         Zombie imp = new Zombie(ZombieType.IMP, row, startX);
+        imp.difficultySpeedMult = diffSpeed;
         imp.airborne = true;
         imp.airElapsed = 0.0;
         imp.airDuration = 0.75;
@@ -92,13 +94,18 @@ public class Zombie {
         return !dead && !charred && !airborne;
     }
 
+    public double totalCurrentHp() {
+        return Math.max(0, hp + armorHp);
+    }
+
+    public double totalMaxHp() {
+        return maxHp + maxArmorHp;
+    }
+
     public void applyChill(double seconds) {
         chillTimer = Math.max(chillTimer, seconds);
     }
 
-    /**
-     * Applies damage; returns true if armor JUST broke on this hit.
-     */
     public boolean takeDamage(double dmg, boolean explosive) {
         if (dead || charred) return false;
         hurtFlash = 0.11;
@@ -138,11 +145,11 @@ public class Zombie {
     }
 
     public double currentSpeed() {
-        double spd = type.speedPxPerSec * speedVariance;
+        double spd = type.speedPxPerSec * speedVariance * difficultySpeedMult;
         if (type == ZombieType.POLE_VAULTER && !hasPole) {
-            spd = 18.5 * speedVariance;
+            spd = 13.2 * speedVariance * difficultySpeedMult;
         } else if (type == ZombieType.NEWSPAPER && enraged) {
-            spd = 40.0 * speedVariance;
+            spd = 28.5 * speedVariance * difficultySpeedMult;
         }
         if (chillTimer > 0) {
             spd *= 0.5;
@@ -153,7 +160,7 @@ public class Zombie {
     public double currentDps() {
         double d = type.dps;
         if (type == ZombieType.NEWSPAPER && enraged) {
-            d *= 1.85;
+            d *= 1.75;
         }
         if (chillTimer > 0) {
             d *= 0.5;

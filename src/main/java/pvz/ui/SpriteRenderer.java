@@ -314,7 +314,7 @@ public final class SpriteRenderer {
         g.drawLine(wx - sx, wy - sy, wx + sx, wy + sy);
     }
 
-    public static void drawPlant(Graphics2D g, Plant p) {
+    public static void drawPlant(Graphics2D g, Plant p, boolean showHpBar) {
         AffineTransform old = g.getTransform();
         double sway = Math.sin(p.swayPhase) * 2.5;
         double scaleX = 1.0 + (p.shootAnim > 0 ? 0.14 * (p.shootAnim / 0.24) : 0.0);
@@ -327,10 +327,15 @@ public final class SpriteRenderer {
             scaleY *= swell;
         }
 
-        g.translate(p.x, p.y);
-        // Ground shadow
+        // Ground shadow stays at baseGroundY even when Squash leaps!
         g.setColor(new Color(0, 0, 0, 58));
-        g.fillOval(-28, 18, 56, 16);
+        g.fillOval((int) p.x - 28, (int) p.baseGroundY + 18, 56, 16);
+
+        g.translate(p.x, p.y);
+        if (p.plantFoodTimer > 0) {
+            g.setColor(new Color(120, 255, 110, 115));
+            g.fillOval(-36, -42, 72, 72);
+        }
 
         g.scale(scaleX, scaleY);
         drawPlantSprite(g, p.type, sway, p);
@@ -344,6 +349,10 @@ public final class SpriteRenderer {
         }
 
         g.setTransform(old);
+
+        if (showHpBar && p.hp < p.maxHp && p.maxHp < 9000) {
+            drawMiniHpBar(g, p.x, p.baseGroundY - 46, 44, p.hp / p.maxHp, new Color(98, 226, 72));
+        }
     }
 
     public static void drawPlantIcon(Graphics2D g, PlantType type, double cx, double cy, double scale, double animTime) {
@@ -481,6 +490,7 @@ public final class SpriteRenderer {
 
             case WALL_NUT, BOWLING_NUT, EXPLODE_O_NUT -> {
                 boolean red = (type == PlantType.EXPLODE_O_NUT);
+                boolean knight = (livePlant != null && livePlant.knightArmor);
                 double hpRatio = livePlant != null ? (livePlant.hp / livePlant.maxHp) : 1.0;
 
                 Color shell = red ? new Color(218, 52, 46) : new Color(186, 134, 72);
@@ -496,6 +506,19 @@ public final class SpriteRenderer {
                 g.setStroke(new BasicStroke(2.6f));
                 g.drawRoundRect(wx - 24, -30, 48, 54, 28, 28);
 
+                if (knight) {
+                    // Gleaming Knight Steel Armor!
+                    g.setColor(new Color(184, 198, 214));
+                    g.fillRoundRect(wx - 26, -33, 52, 24, 18, 18);
+                    g.fillRect(wx - 25, 10, 50, 14);
+                    g.setColor(new Color(72, 84, 98));
+                    g.drawRoundRect(wx - 26, -33, 52, 24, 18, 18);
+                    g.drawRect(wx - 25, 10, 50, 14);
+                    // Red knight plume on top!
+                    g.setColor(new Color(224, 48, 42));
+                    g.fillOval(wx - 8, -42, 16, 11);
+                }
+
                 // Damage cracks if hurt
                 if (hpRatio < 0.66) {
                     g.setColor(shellBorder);
@@ -505,7 +528,6 @@ public final class SpriteRenderer {
                 if (hpRatio < 0.33) {
                     g.drawLine(wx + 18, -14, wx + 8, -4);
                     g.drawLine(wx + 8, -4, wx + 13, 6);
-                    // Tear drop!
                     g.setColor(new Color(110, 210, 255));
                     g.fillOval(wx + 12, -2, 5, 8);
                 }
@@ -765,7 +787,160 @@ public final class SpriteRenderer {
                 drawMelonBall(g, -20, -26, 12);
                 g.setTransform(cOld);
             }
+
+            case SQUASH -> {
+                int sx = (int) (sway * 0.5);
+                // Pear-shaped grumpy Squash!
+                Path2D body = new Path2D.Double();
+                body.moveTo(sx - 14, -28);
+                body.quadTo(sx, -34, sx + 14, -28);
+                body.quadTo(sx + 28, -4, sx + 26, 16);
+                body.quadTo(sx, 28, sx - 26, 16);
+                body.quadTo(sx - 28, -4, sx - 14, -28);
+                body.closePath();
+
+                g.setColor(new Color(118, 188, 72));
+                g.fill(body);
+                g.setColor(new Color(156, 218, 102));
+                g.fillOval(sx - 16, -22, 18, 32);
+                g.setColor(new Color(48, 96, 28));
+                g.setStroke(new BasicStroke(2.4f));
+                g.draw(body);
+
+                // Curly green stem on top
+                g.setColor(new Color(72, 132, 38));
+                g.fillRoundRect(sx - 4, -38, 8, 10, 4, 4);
+
+                // Heavy stern eyebrows & fierce eyes!
+                g.setColor(Color.WHITE);
+                g.fillOval(sx - 13, -12, 11, 11);
+                g.fillOval(sx + 2, -12, 11, 11);
+                g.setColor(Color.BLACK);
+                g.fillOval(sx - 7, -8, 5, 5);
+                g.fillOval(sx + 6, -8, 5, 5);
+                g.setColor(new Color(42, 82, 24));
+                g.setStroke(new BasicStroke(3.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawLine(sx - 16, -15, sx - 1, -10);
+                g.drawLine(sx + 16, -15, sx + 1, -10);
+                // Grumpy jaw line
+                g.setStroke(new BasicStroke(2.4f));
+                g.drawArc(sx - 12, 6, 24, 9, 15, 150);
+            }
+
+            case TWIN_SUNFLOWER -> {
+                drawLeafBase(g, new Color(76, 178, 48), new Color(36, 108, 24));
+                g.setColor(new Color(66, 158, 42));
+                g.setStroke(new BasicStroke(6.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawLine(0, 20, (int) (-14 + sway * 0.7), -12);
+                g.drawLine(0, 20, (int) (14 + sway), -15);
+                g.setStroke(new BasicStroke(2f));
+
+                drawMiniSunflowerHead(g, (int) (-15 + sway * 0.7), -13, 0.76);
+                drawMiniSunflowerHead(g, (int) (15 + sway), -16, 0.80);
+            }
+
+            case TORCHWOOD -> {
+                boolean blue = livePlant != null && livePlant.bluePlasmaFlame;
+                int tx = (int) (sway * 0.35);
+
+                //Flaming aura crown at top of stump!
+                Color fOuter = blue ? new Color(38, 146, 255) : new Color(255, 96, 18);
+                Color fMid = blue ? new Color(110, 218, 255) : new Color(255, 178, 28);
+                Color fCore = blue ? new Color(224, 252, 255) : new Color(255, 244, 138);
+                int flick = (int) (Math.sin((livePlant != null ? livePlant.age : 0.4) * 16.0) * 4);
+
+                g.setColor(fOuter);
+                g.fillOval(tx - 26, -42 - flick, 52, 36 + flick);
+                g.fillPolygon(new int[]{tx - 22, tx - 10, tx}, new int[]{-26, -50 - flick, -24}, 3);
+                g.fillPolygon(new int[]{tx - 6, tx + 6, tx + 18}, new int[]{-26, -54 + flick, -24}, 3);
+                g.setColor(fMid);
+                g.fillOval(tx - 19, -36 - flick / 2, 38, 26);
+                g.setColor(fCore);
+                g.fillOval(tx - 11, -30, 22, 16);
+
+                // Rugged wooden tree trunk + roots!
+                g.setColor(new Color(128, 78, 38));
+                g.fillRoundRect(tx - 22, -16, 44, 40, 12, 12);
+                g.fillOval(tx - 28, 14, 18, 11);
+                g.fillOval(tx + 10, 14, 18, 11);
+                g.setColor(new Color(74, 42, 18));
+                g.setStroke(new BasicStroke(2.4f));
+                g.drawRoundRect(tx - 22, -16, 44, 40, 12, 12);
+                // Bark lines
+                g.drawLine(tx - 12, -10, tx - 12, 18);
+                g.drawLine(tx + 12, -8, tx + 12, 18);
+
+                // Glowing fiery eyes & jagged flame mouth!
+                g.setColor(fCore);
+                g.fillOval(tx - 13, -7, 10, 9);
+                g.fillOval(tx + 3, -7, 10, 9);
+                g.setColor(fOuter);
+                g.drawLine(tx - 14, -9, tx - 3, -5);
+                g.drawLine(tx + 14, -9, tx + 3, -5);
+                g.setColor(fMid);
+                g.fillRoundRect(tx - 10, 6, 20, 8, 4, 4);
+            }
+
+            case THREEPEATER -> {
+                drawLeafBase(g, new Color(68, 172, 48), new Color(36, 112, 28));
+                g.setColor(new Color(58, 152, 42));
+                g.setStroke(new BasicStroke(6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.drawLine(0, 20, (int) (-12 + sway * 0.7), -22);
+                g.drawLine(0, 20, (int) (10 + sway), -8);
+                g.drawLine(0, 20, (int) (-6 + sway * 0.5), 4);
+                g.setStroke(new BasicStroke(2f));
+
+                drawMiniPeaHead(g, (int) (-12 + sway * 0.7), -25, 0.72);
+                drawMiniPeaHead(g, (int) (11 + sway), -11, 0.78);
+                drawMiniPeaHead(g, (int) (-4 + sway * 0.5), 3, 0.72);
+            }
         }
+    }
+
+    private static void drawMiniSunflowerHead(Graphics2D g, int hx, int hy, double sc) {
+        AffineTransform old = g.getTransform();
+        g.translate(hx, hy);
+        g.scale(sc, sc);
+        for (int i = 0; i < 10; i++) {
+            AffineTransform pOld = g.getTransform();
+            g.rotate(i * Math.PI * 2 / 10.0);
+            g.setColor(i % 2 == 0 ? new Color(255, 214, 34) : new Color(248, 184, 22));
+            g.fillOval(10, -6, 14, 12);
+            g.setColor(new Color(184, 112, 12));
+            g.drawOval(10, -6, 14, 12);
+            g.setTransform(pOld);
+        }
+        g.setColor(new Color(122, 72, 32));
+        g.fillOval(-16, -16, 32, 32);
+        g.setColor(new Color(68, 38, 16));
+        g.drawOval(-16, -16, 32, 32);
+        g.setColor(Color.BLACK);
+        g.fillOval(-8, -6, 4, 6);
+        g.fillOval(4, -6, 4, 6);
+        g.drawArc(-7, -1, 14, 9, 195, 150);
+        g.setTransform(old);
+    }
+
+    private static void drawMiniPeaHead(Graphics2D g, int hx, int hy, double sc) {
+        AffineTransform old = g.getTransform();
+        g.translate(hx, hy);
+        g.scale(sc, sc);
+        Color main = new Color(96, 206, 58);
+        Color dark = new Color(36, 112, 28);
+        g.setColor(main);
+        g.fillRoundRect(8, -10, 22, 16, 9, 9);
+        g.setColor(dark);
+        g.drawRoundRect(8, -10, 22, 16, 9, 9);
+        g.fillOval(23, -8, 6, 12);
+        g.setColor(main);
+        g.fillOval(-18, -18, 34, 31);
+        g.setColor(dark);
+        g.drawOval(-18, -18, 34, 31);
+        g.setColor(Color.BLACK);
+        g.fillOval(-2, -10, 6, 8);
+        g.setColor(Color.WHITE);
+        g.fillOval(0, -9, 2, 2);
+        g.setTransform(old);
     }
 
     private static void drawLeafBase(Graphics2D g, Color fill, Color border) {
@@ -818,7 +993,7 @@ public final class SpriteRenderer {
         g.setTransform(old);
     }
 
-    public static void drawZombie(Graphics2D g, Zombie z) {
+    public static void drawZombie(Graphics2D g, Zombie z, boolean showHpBar) {
         AffineTransform old = g.getTransform();
         // Ground shadow always stays at baseGroundY!
         g.setColor(new Color(0, 0, 0, 62));
@@ -826,8 +1001,29 @@ public final class SpriteRenderer {
         g.fillOval((int) z.x - sw / 2, (int) z.baseGroundY + 18, sw, 14);
 
         g.translate(z.x, z.y);
+        if (z.carriesPlantFood && !z.charred) {
+            g.setColor(new Color(98, 255, 112, 92));
+            g.fillOval(-30, -68, 60, 96);
+        }
         drawZombieInternal(g, z);
         g.setTransform(old);
+
+        if (showHpBar && !z.charred && z.totalCurrentHp() < z.totalMaxHp()) {
+            int topOffset = z.type == ZombieType.GARGANTUAR ? 102 : 76;
+            Color col = z.armorHp > 0 ? new Color(255, 184, 52) : new Color(238, 72, 62);
+            drawMiniHpBar(g, z.x, z.y - topOffset, z.type == ZombieType.GARGANTUAR ? 64 : 42,
+                z.totalCurrentHp() / z.totalMaxHp(), col);
+        }
+    }
+
+    public static void drawMiniHpBar(Graphics2D g, double cx, double cy, int w, double ratio, Color fill) {
+        double r = Math.max(0.0, Math.min(1.0, ratio));
+        int x = (int) cx - w / 2;
+        int y = (int) cy;
+        g.setColor(new Color(18, 20, 18, 185));
+        g.fillRoundRect(x - 1, y - 1, w + 2, 7, 4, 4);
+        g.setColor(fill);
+        g.fillRoundRect(x, y, Math.max(2, (int) (w * r)), 5, 3, 3);
     }
 
     private static void drawZombieInternal(Graphics2D g, Zombie z) {
@@ -1169,6 +1365,22 @@ public final class SpriteRenderer {
                 g.setStroke(new BasicStroke(2f));
                 g.drawOval((int) p.x - 10, (int) p.y - 10, 20, 20);
             }
+            case FIREBALL -> {
+                boolean blue = p.damage > 50;
+                Color tail = blue ? new Color(46, 152, 255, 195) : new Color(255, 98, 18, 210);
+                Color outer = blue ? new Color(110, 218, 255) : new Color(255, 162, 24);
+                Color core = blue ? new Color(235, 252, 255) : new Color(255, 246, 156);
+
+                g.setColor(tail);
+                g.fillPolygon(
+                    new int[]{(int) p.x - 32, (int) p.x - 4, (int) p.x - 4},
+                    new int[]{(int) p.y, (int) p.y - 12, (int) p.y + 12}, 3
+                );
+                g.setColor(outer);
+                g.fillOval((int) p.x - 13, (int) p.y - 12, 26, 24);
+                g.setColor(core);
+                g.fillOval((int) p.x - 7, (int) p.y - 7, 15, 14);
+            }
             case SPORE -> {
                 g.setColor(new Color(204, 128, 255, 110));
                 g.fillOval((int) p.x - 13, (int) p.y - 11, 22, 22);
@@ -1203,7 +1415,6 @@ public final class SpriteRenderer {
     }
 
     public static void drawSunOrb(Graphics2D g, SunOrb s) {
-        double scale = (s.value >= 25 ? 1.0 : 0.74) * (1.0 + Math.sin(s.phase) * 0.05);
         float alpha = (s.grounded && s.groundLife < 2.2)
             ? (float) Math.max(0.2, 0.4 + 0.6 * Math.abs(Math.sin(s.groundLife * 9.0))) : 1.0f;
 
@@ -1212,9 +1423,90 @@ public final class SpriteRenderer {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
         }
 
-        drawSunIcon(g, s.x, s.y, 26.0 * scale, s.phase * 0.35);
+        switch (s.kind) {
+            case SUN -> {
+                double scale = (s.value >= 25 ? 1.0 : 0.74) * (1.0 + Math.sin(s.phase) * 0.05);
+                drawSunIcon(g, s.x, s.y, 26.0 * scale, s.phase * 0.35);
+            }
+            case COIN_SILVER -> drawCoinIcon(g, s.x, s.y, 14.0, false, s.phase);
+            case COIN_GOLD -> drawCoinIcon(g, s.x, s.y, 16.5, true, s.phase);
+            case PLANT_FOOD -> drawPlantFoodLeaf(g, s.x, s.y, 1.05 + Math.sin(s.phase * 1.4) * 0.08);
+        }
 
         g.setComposite(oldComp);
+    }
+
+    public static void drawCoinIcon(Graphics2D g, double cx, double cy, double r, boolean gold, double phase) {
+        AffineTransform old = g.getTransform();
+        g.translate(cx, cy);
+        double spinW = 0.58 + 0.42 * Math.abs(Math.cos(phase * 1.1));
+        int rx = Math.max(5, (int) (r * spinW));
+        int ry = (int) r;
+
+        g.setColor(new Color(0, 0, 0, 55));
+        g.fillOval(-rx, ry - 2, rx * 2, 6);
+
+        Color main = gold ? new Color(255, 214, 38) : new Color(210, 220, 232);
+        Color rim = gold ? new Color(188, 124, 12) : new Color(116, 128, 144);
+        Color shine = gold ? new Color(255, 248, 168) : Color.WHITE;
+
+        g.setColor(main);
+        g.fillOval(-rx, -ry, rx * 2, ry * 2);
+        g.setColor(shine);
+        g.fillOval(-rx / 2, -ry + 3, Math.max(3, rx), ry / 2);
+        g.setColor(rim);
+        g.setStroke(new BasicStroke(2.2f));
+        g.drawOval(-rx, -ry, rx * 2, ry * 2);
+        if (rx > 7) {
+            g.setFont(Constants.fontBold(gold ? 13 : 11));
+            g.drawString("$", -4, 5);
+        }
+        g.setTransform(old);
+    }
+
+    public static void drawPlantFoodLeaf(Graphics2D g, double cx, double cy, double scale) {
+        AffineTransform old = g.getTransform();
+        g.translate(cx, cy);
+        g.scale(scale, scale);
+
+        // Radiant emerald glow
+        g.setColor(new Color(98, 255, 110, 115));
+        g.fillOval(-22, -22, 44, 44);
+
+        Path2D leaf = new Path2D.Double();
+        leaf.moveTo(-12, 12);
+        leaf.quadTo(-16, -8, 13, -15);
+        leaf.quadTo(16, 10, -12, 12);
+        leaf.closePath();
+
+        g.setColor(new Color(82, 238, 68));
+        g.fill(leaf);
+        g.setColor(new Color(210, 255, 175));
+        g.setStroke(new BasicStroke(2.2f));
+        g.drawLine(-10, 10, 9, -11);
+        g.setColor(new Color(22, 118, 28));
+        g.draw(leaf);
+
+        g.setTransform(old);
+    }
+
+    public static void drawGardenRake(Graphics2D g, double x, double y) {
+        AffineTransform old = g.getTransform();
+        g.translate(x, y + 10);
+        g.setColor(new Color(0, 0, 0, 55));
+        g.fillOval(-26, 8, 52, 10);
+        // Wooden handle lying ready on the grass
+        g.setColor(new Color(168, 116, 62));
+        g.setStroke(new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawLine(-24, 6, 16, -2);
+        // Steel rake head with sharp upward prongs!
+        g.setColor(new Color(188, 198, 212));
+        g.setStroke(new BasicStroke(3.2f));
+        g.drawLine(14, -9, 18, 5);
+        for (int i = -2; i <= 2; i++) {
+            g.drawLine(16, -2 + i * 3, 25, -8 + i * 3);
+        }
+        g.setTransform(old);
     }
 
     public static void drawSunIcon(Graphics2D g, double cx, double cy, double r, double rot) {

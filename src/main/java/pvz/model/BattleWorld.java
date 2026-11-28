@@ -20,15 +20,12 @@ public class BattleWorld {
     public static class SeedSlot {
         public final PlantType type;
         public double cooldown = 0.0;
-        // For bowling conveyor belt slide animation
         public double beltX = 0.0;
 
         public SeedSlot(PlantType type) {
             this.type = type;
             if (type == PlantType.CHERRY_BOMB || type == PlantType.JALAPENO) {
-                this.cooldown = type.cooldownSec * 0.45;
-            } else if (type == PlantType.WALL_NUT) {
-                this.cooldown = 5.0;
+                this.cooldown = type.cooldownSec * 0.35;
             }
         }
 
@@ -44,6 +41,7 @@ public class BattleWorld {
 
     public final LevelConfig level;
     public final GameProfile profile;
+    public final GameProfile.Difficulty difficulty;
     public final Random rng = new Random();
 
     public final Plant[][] plants = new Plant[Constants.ROWS][Constants.COLS];
@@ -59,6 +57,15 @@ public class BattleWorld {
     public int sun;
     public double sunBankPulse = 0.0;
 
+    // Plant Food super-boost inventory
+    public int plantFoodCount;
+    public boolean plantFoodSelected = false;
+
+    // Garden Rake (Crazy Dave Shop upgrade)
+    public boolean rakeActive = false;
+    public int rakeRow = 2;
+    public double rakeX = Constants.cellCenterX(5);
+
     // Selection state
     public int selectedSlotIndex = -1;
     public boolean shovelSelected = false;
@@ -70,64 +77,86 @@ public class BattleWorld {
     public boolean allWavesSpawned = false;
     private final List<PendingSpawn> pendingSpawns = new ArrayList<>();
 
-    // Bowling conveyor timer
-    private double conveyorTimer = 0.8;
+    private double conveyorTimer = 0.7;
+    private double skySunTimer = 3.0;
 
-    // Sky sun timer
-    private double skySunTimer = 4.2;
-
-    // Dramatic callout banner
     public String bannerText = "Приготовьтесь... САЖАЙТЕ!";
     public Color bannerColor = new Color(245, 72, 52);
     public double bannerTimer = 2.4;
 
-    // Crazy Dave tip
-    public double daveTimer = 7.2;
+    public double daveTimer = 7.5;
 
-    // Camera screen shake
     public double shakeTimer = 0.0;
     public double shakeMagnitude = 0.0;
 
     public Outcome outcome = Outcome.PLAYING;
     public int defeatRow = -1;
     public int zombiesKilledThisMatch = 0;
+    public int coinsEarnedThisMatch = 0;
 
     private static class PendingSpawn {
         double delay;
         ZombieType type;
         int row;
+        boolean plantFoodCarrier;
 
-        PendingSpawn(double delay, ZombieType type, int row) {
+        PendingSpawn(double delay, ZombieType type, int row, boolean plantFoodCarrier) {
             this.delay = delay;
             this.type = type;
             this.row = row;
+            this.plantFoodCarrier = plantFoodCarrier;
         }
     }
 
     public BattleWorld(LevelConfig level, List<PlantType> loadout, GameProfile profile) {
         this.level = level;
         this.profile = profile;
-        this.sun = level.startingSun;
+        this.difficulty = (profile != null) ? profile.getDifficulty() : GameProfile.Difficulty.NORMAL;
+
+        int baseStart = (int) Math.round(level.startingSun * difficulty.sunMultiplier);
+        // Round neatly to multiple of 25
+        baseStart = ((baseStart + 12) / 25) * 25;
+        if (!level.usesConveyor() && profile != null && profile.hasShopSunBattery()) {
+            baseStart += 50;
+        }
+        this.sun = baseStart;
+        this.plantFoodCount = (level.mode == LevelConfig.Mode.BOWLING) ? 0
+            : (difficulty == GameProfile.Difficulty.EASY ? 2 : 1);
 
         for (int r = 0; r < Constants.ROWS; r++) {
             mowers[r] = new Lawnmower(r);
         }
 
         if (level.mode == LevelConfig.Mode.BOWLING) {
-            // Pre-populate 3 bowling nuts on the conveyor
             for (int i = 0; i < 3; i++) {
                 SeedSlot s = new SeedSlot(i == 2 ? PlantType.EXPLODE_O_NUT : PlantType.BOWLING_NUT);
-                s.beltX = 145 + i * 74;
+                s.beltX = 136 + i * 68;
                 seedSlots.add(s);
             }
-            this.nextWaveTimer = 3.2;
+            this.nextWaveTimer = 4.0;
+        } else if (level.mode == LevelConfig.Mode.CONVEYOR_BLITZ) {
+            PlantType[] opening = {PlantType.THREEPEATER, PlantType.TORCHWOOD, PlantType.MELON_PULT, PlantType.WALL_NUT};
+            for (int i = 0; i < opening.length; i++) {
+                SeedSlot s = new SeedSlot(opening[i]);
+                s.beltX = 136 + i * 68;
+                seedSlots.add(s);
+            }
+            this.nextWaveTimer = 5.0;
         } else {
+            int maxSlots = profile != null ? profile.getMaxSeedSlots() : Constants.BASE_SEED_SLOTS;
             for (PlantType pt : loadout) {
-                if (seedSlots.size() < Constants.MAX_SEED_SLOTS) {
+                if (seedSlots.size() < maxSlots) {
                     seedSlots.add(new SeedSlot(pt));
                 }
             }
-            this.nextWaveTimer = 13.5;
+            // Generous 22-second peaceful setup before Wave 1!
+            this.nextWaveTimer = 22.0;
+        }
+
+        if (profile != null && profile.hasShopGardenRake() && level.mode != LevelConfig.Mode.BOWLING) {
+            this.rakeActive = true;
+            this.rakeRow = rng.nextInt(Constants.ROWS);
+            this.rakeX = Constants.cellCenterX(5);
         }
 
         spawnInitialGraves();
@@ -139,12 +168,16 @@ public class BattleWorld {
         while (count > 0 && attempts < 80) {
             attempts++;
             int r = rng.nextInt(Constants.ROWS);
-            int c = 5 + rng.nextInt(4); // cols 5..8
+            int c = 6 + rng.nextInt(3); // cols 6..8 so player has 6 full columns!
             if (graves[r][c] == null) {
                 graves[r][c] = new Grave(r, c, rng.nextInt(3));
                 count--;
             }
         }
+    }
+
+    public int unitSunValue() {
+        return difficulty == GameProfile.Difficulty.EASY ? 35 : 25;
     }
 
     public void showBanner(String text, Color color, double duration) {
@@ -156,6 +189,12 @@ public class BattleWorld {
     public void triggerShake(double duration, double magnitude) {
         this.shakeTimer = Math.max(this.shakeTimer, duration);
         this.shakeMagnitude = Math.max(this.shakeMagnitude, magnitude);
+    }
+
+    public void clearToolsSelection() {
+        selectedSlotIndex = -1;
+        shovelSelected = false;
+        plantFoodSelected = false;
     }
 
     public boolean canPlaceAt(int row, int col) {
@@ -170,6 +209,19 @@ public class BattleWorld {
         if (outcome != Outcome.PLAYING) return false;
         if (row < 0 || row >= Constants.ROWS || col < 0 || col >= Constants.COLS) return false;
 
+        if (plantFoodSelected) {
+            Plant target = plants[row][col];
+            if (target != null && !target.dead && plantFoodCount > 0) {
+                if (activatePlantFoodOn(target)) {
+                    plantFoodCount--;
+                    plantFoodSelected = false;
+                    return true;
+                }
+            }
+            plantFoodSelected = false;
+            return false;
+        }
+
         if (shovelSelected) {
             if (plants[row][col] != null) {
                 Plant removed = plants[row][col];
@@ -177,6 +229,18 @@ public class BattleWorld {
                 shovelSelected = false;
                 SoundEngine.play(SoundEngine.Sfx.SHOVEL);
                 spawnDirtBurst(removed.x, removed.y + 18, new Color(128, 92, 54));
+
+                // Shovel Sun Refund!
+                if (!level.usesConveyor() && removed.type.sunCost > 0) {
+                    double ratio = profile != null ? profile.getShovelRefundRatio() : 0.50;
+                    int refund = ((int) Math.round(removed.type.sunCost * ratio) / 5) * 5;
+                    if (refund > 0) {
+                        sun = Math.min(9990, sun + refund);
+                        sunBankPulse = 0.8;
+                        particles.add(Particle.textPopup(removed.x, removed.y - 16,
+                            "+" + refund + " возврат", new Color(255, 236, 98), 15));
+                    }
+                }
                 return true;
             }
             shovelSelected = false;
@@ -200,6 +264,17 @@ public class BattleWorld {
             return true;
         }
 
+        if (level.mode == LevelConfig.Mode.CONVEYOR_BLITZ) {
+            if (!canPlaceAt(row, col)) return false;
+            Plant p = new Plant(slot.type, row, col);
+            plants[row][col] = p;
+            seedSlots.remove(selectedSlotIndex);
+            selectedSlotIndex = -1;
+            SoundEngine.play(SoundEngine.Sfx.PLANT);
+            spawnDirtBurst(p.x, p.y + 22, new Color(115, 165, 68));
+            return true;
+        }
+
         if (!slot.isReady(sun) || !canPlaceAt(row, col)) {
             return false;
         }
@@ -214,18 +289,110 @@ public class BattleWorld {
         return true;
     }
 
-    public boolean tryCollectSunAt(double mx, double my) {
-        boolean any = false;
-        for (SunOrb s : suns) {
-            if (s.contains(mx, my)) {
-                s.collect();
-                any = true;
+    private boolean activatePlantFoodOn(Plant p) {
+        if (p.type == PlantType.CHERRY_BOMB || p.type == PlantType.JALAPENO || p.type == PlantType.SQUASH) {
+            return false;
+        }
+        SoundEngine.play(SoundEngine.Sfx.POWERUP);
+        spawnSparkles(p.x, p.y - 10, new Color(120, 255, 110), 16);
+        particles.add(Particle.shockwave(p.x, p.y, 72.0, new Color(120, 255, 110)));
+
+        switch (p.type) {
+            case SUNFLOWER, TWIN_SUNFLOWER, SUN_SHROOM -> {
+                p.grown = true;
+                int count = (p.type == PlantType.TWIN_SUNFLOWER) ? 8 : 6;
+                for (int i = 0; i < count; i++) {
+                    double dir = (i % 2 == 0 ? 1.0 : -1.0) * (0.5 + 0.35 * (i / 2));
+                    suns.add(SunOrb.plantSun(p.x, p.y, 25, dir));
+                }
+                particles.add(Particle.textPopup(p.x, p.y - 34, "СОЛНЕЧНЫЙ ВЗРЫВ!", new Color(255, 238, 86), 18));
+            }
+            case WALL_NUT -> {
+                p.knightArmor = true;
+                p.maxHp = 7000;
+                p.hp = 7000;
+                particles.add(Particle.textPopup(p.x, p.y - 34, "СТАЛЬНАЯ БРОНЯ 7000!", new Color(205, 228, 250), 17));
+            }
+            case TORCHWOOD -> {
+                p.bluePlasmaFlame = true;
+                p.maxHp = 1200;
+                p.hp = 1200;
+                particles.add(Particle.textPopup(p.x, p.y - 34, "СИНЕЕ ПЛАМЯ x3!", new Color(98, 205, 255), 18));
+            }
+            case MELON_PULT -> {
+                p.shootAnim = 0.45;
+                int launched = 0;
+                for (Zombie z : zombies) {
+                    if (z.isTargetable()) {
+                        Projectile m = Projectile.melon(z.row, p.x, p.y - 28, Math.max(p.x + 60, z.x - 12));
+                        projectiles.add(m);
+                        launched++;
+                    }
+                }
+                for (int extra = launched; extra < 6; extra++) {
+                    int rr = extra % Constants.ROWS;
+                    double tx = Constants.LAWN_X + 280 + rng.nextDouble() * 480;
+                    projectiles.add(Projectile.melon(rr, p.x, p.y - 28, tx));
+                }
+                particles.add(Particle.textPopup(p.x, p.y - 34, "АРБУЗНЫЙ ДОЖДЬ!", new Color(128, 246, 98), 19));
+            }
+            case CHOMPER -> {
+                p.chewTimer = 0;
+                p.hp = p.maxHp;
+                int eaten = 0;
+                for (Zombie z : zombies) {
+                    if (z.row == p.row && z.isTargetable() && z.x >= p.x - 20 && eaten < 2) {
+                        if (z.type == ZombieType.GARGANTUAR) {
+                            damageZombieAndSpawnDebris(z, 650, false);
+                        } else {
+                            z.dead = true;
+                            onZombieKilled(z, false);
+                        }
+                        eaten++;
+                    }
+                }
+                particles.add(Particle.textPopup(p.x, p.y - 34, "МЕГА-УКУС!", new Color(216, 138, 255), 18));
+            }
+            case POTATO_MINE -> {
+                p.armed = true;
+                int spawned = 0;
+                for (int c = Math.min(Constants.COLS - 1, p.col + 1); c < Constants.COLS && spawned < 2; c++) {
+                    if (canPlaceAt(p.row, c)) {
+                        Plant clone = new Plant(PlantType.POTATO_MINE, p.row, c);
+                        clone.armed = true;
+                        plants[p.row][c] = clone;
+                        spawnDirtBurst(clone.x, clone.y + 16, new Color(168, 128, 74));
+                        spawned++;
+                    }
+                }
+                particles.add(Particle.textPopup(p.x, p.y - 34, "МИННОЕ ПОЛЕ!", new Color(255, 206, 92), 18));
+            }
+            default -> {
+                // Shooters: PEASHOOTER, SNOW_PEA, REPEATER, THREEPEATER, PUFF_SHROOM
+                p.plantFoodTimer = 2.35;
+                p.barrageCooldown = 0.02;
+                particles.add(Particle.textPopup(p.x, p.y - 34, "СУПЕР-ЗАЛП!", new Color(138, 255, 98), 18));
             }
         }
-        if (any) {
-            SoundEngine.play(SoundEngine.Sfx.SUN);
+        return true;
+    }
+
+    public boolean tryCollectOrbAt(double mx, double my, double radiusBonus) {
+        boolean anySun = false;
+        boolean anyCoin = false;
+        boolean anyPf = false;
+        for (SunOrb s : suns) {
+            if (s.contains(mx, my, radiusBonus)) {
+                s.collect();
+                if (s.kind == SunOrb.OrbKind.SUN) anySun = true;
+                else if (s.kind == SunOrb.OrbKind.PLANT_FOOD) anyPf = true;
+                else anyCoin = true;
+            }
         }
-        return any;
+        if (anyPf) SoundEngine.play(SoundEngine.Sfx.POWERUP);
+        else if (anyCoin) SoundEngine.play(SoundEngine.Sfx.COIN);
+        else if (anySun) SoundEngine.play(SoundEngine.Sfx.SUN);
+        return anySun || anyCoin || anyPf;
     }
 
     public void update(double dt) {
@@ -240,9 +407,8 @@ public class BattleWorld {
         if (sunBankPulse > 0) sunBankPulse = Math.max(0.0, sunBankPulse - dt * 3.5);
         if (shakeTimer > 0) shakeTimer = Math.max(0.0, shakeTimer - dt);
 
-        // Update seed cooldowns or bowling conveyor belt
-        if (level.mode == LevelConfig.Mode.BOWLING) {
-            updateBowlingConveyor(dt);
+        if (level.usesConveyor()) {
+            updateConveyorBelt(dt);
         } else {
             for (SeedSlot s : seedSlots) {
                 if (s.cooldown > 0) {
@@ -251,88 +417,113 @@ public class BattleWorld {
             }
         }
 
-        // Sky sun drops
+        // Frequent, generous Sky Sun drops!
         if (level.isSkySunDropping()) {
             skySunTimer -= dt;
             if (skySunTimer <= 0) {
-                skySunTimer = 7.8 + rng.nextDouble() * 3.0;
+                skySunTimer = (5.2 + rng.nextDouble() * 1.5) / difficulty.sunMultiplier;
                 double sx = Constants.LAWN_X + 55 + rng.nextDouble() * (Constants.LAWN_W - 110);
                 double sy = Constants.LAWN_Y + 70 + rng.nextDouble() * (Constants.LAWN_H - 110);
-                suns.add(SunOrb.skySun(sx, sy));
+                suns.add(SunOrb.skySun(sx, sy, unitSunValue()));
             }
         }
 
-        // Update graves
         for (int r = 0; r < Constants.ROWS; r++) {
             for (int c = 0; c < Constants.COLS; c++) {
-                if (graves[r][c] != null) {
-                    graves[r][c].update(dt);
-                }
+                if (graves[r][c] != null) graves[r][c].update(dt);
             }
         }
 
-        // Update wave director & pending wave spawns
         updateWaves(dt);
-
-        // Update plants
         updatePlants(dt);
-
-        // Update projectiles
         updateProjectiles(dt);
-
-        // Update zombies
         updateZombies(dt);
-
-        // Update lawnmowers
         updateLawnmowers(dt);
 
-        // Update suns
         boolean autoSun = profile != null && profile.isAutoCollectSun();
         Iterator<SunOrb> sunIt = suns.iterator();
         while (sunIt.hasNext()) {
             SunOrb orb = sunIt.next();
-            int gained = orb.update(dt, autoSun);
-            if (gained > 0) {
-                sun = Math.min(9990, sun + gained);
-                sunBankPulse = 1.0;
-                particles.add(Particle.textPopup(SunOrb.BANK_X + 26, SunOrb.BANK_Y + 12,
-                    "+" + gained, new Color(255, 236, 95), 16));
+            boolean arrived = orb.update(dt, autoSun);
+            if (arrived) {
+                switch (orb.kind) {
+                    case SUN -> {
+                        sun = Math.min(9990, sun + orb.value);
+                        sunBankPulse = 1.0;
+                        particles.add(Particle.textPopup(SunOrb.SUN_BANK_X + 26, SunOrb.SUN_BANK_Y + 12,
+                            "+" + orb.value, new Color(255, 236, 95), 16));
+                    }
+                    case PLANT_FOOD -> {
+                        if (plantFoodCount < Constants.MAX_PLANT_FOOD) {
+                            plantFoodCount++;
+                            particles.add(Particle.textPopup(SunOrb.PF_BANK_X, SunOrb.PF_BANK_Y - 18,
+                                "+1 УДОБРЕНИЕ!", new Color(118, 255, 110), 15));
+                        } else {
+                            sun = Math.min(9990, sun + 50);
+                        }
+                    }
+                    case COIN_SILVER, COIN_GOLD -> {
+                        coinsEarnedThisMatch += orb.value;
+                        if (profile != null) {
+                            profile.addCoins(orb.value);
+                            profile.save();
+                        }
+                        particles.add(Particle.textPopup(SunOrb.COIN_BANK_X, SunOrb.COIN_BANK_Y - 18,
+                            "+$" + orb.value, new Color(255, 224, 68), 16));
+                    }
+                }
             }
             if (orb.dead) {
                 sunIt.remove();
             }
         }
 
-        // Update particles
         updateParticles(dt);
 
-        // Check victory condition
         if (level.mode != LevelConfig.Mode.ENDLESS && allWavesSpawned
                 && pendingSpawns.isEmpty() && zombies.isEmpty()) {
             outcome = Outcome.VICTORY;
             SoundEngine.play(SoundEngine.Sfx.WIN);
-            if (profile != null && level.mode == LevelConfig.Mode.ADVENTURE) {
-                profile.recordLevelWin(level.id);
+            coinsEarnedThisMatch += level.rewardCoins;
+            if (profile != null) {
+                if (level.mode == LevelConfig.Mode.ADVENTURE) {
+                    profile.recordLevelWin(level.id, level.rewardCoins);
+                } else {
+                    profile.addCoins(level.rewardCoins);
+                    profile.save();
+                }
             }
         }
     }
 
-    private void updateBowlingConveyor(double dt) {
-        if (seedSlots.size() < Constants.MAX_SEED_SLOTS) {
+    private void updateConveyorBelt(double dt) {
+        int cap = 8;
+        if (seedSlots.size() < cap) {
             conveyorTimer -= dt;
             if (conveyorTimer <= 0) {
-                conveyorTimer = 2.85 + rng.nextDouble() * 0.9;
-                PlantType next = rng.nextDouble() < 0.24 ? PlantType.EXPLODE_O_NUT : PlantType.BOWLING_NUT;
+                PlantType next;
+                if (level.mode == LevelConfig.Mode.BOWLING) {
+                    conveyorTimer = 2.6 + rng.nextDouble() * 0.7;
+                    next = rng.nextDouble() < 0.26 ? PlantType.EXPLODE_O_NUT : PlantType.BOWLING_NUT;
+                } else {
+                    conveyorTimer = 2.1 + rng.nextDouble() * 0.6;
+                    PlantType[] blitzPool = {
+                        PlantType.MELON_PULT, PlantType.THREEPEATER, PlantType.REPEATER,
+                        PlantType.TORCHWOOD, PlantType.SNOW_PEA, PlantType.WALL_NUT,
+                        PlantType.SQUASH, PlantType.CHERRY_BOMB, PlantType.JALAPENO, PlantType.CHOMPER
+                    };
+                    next = blitzPool[rng.nextInt(blitzPool.length)];
+                }
                 SeedSlot slot = new SeedSlot(next);
-                slot.beltX = 760.0;
+                slot.beltX = 740.0;
                 seedSlots.add(slot);
             }
         }
         for (int i = 0; i < seedSlots.size(); i++) {
-            double targetX = 140.0 + i * 74.0;
+            double targetX = 132.0 + i * 66.0;
             SeedSlot slot = seedSlots.get(i);
             if (slot.beltX > targetX) {
-                slot.beltX = Math.max(targetX, slot.beltX - 180.0 * dt);
+                slot.beltX = Math.max(targetX, slot.beltX - 200.0 * dt);
             } else {
                 slot.beltX = targetX;
             }
@@ -340,23 +531,25 @@ public class BattleWorld {
     }
 
     private void updateWaves(double dt) {
-        // Process staggered pending spawns inside a wave
         Iterator<PendingSpawn> it = pendingSpawns.iterator();
         while (it.hasNext()) {
             PendingSpawn ps = it.next();
             ps.delay -= dt;
             if (ps.delay <= 0) {
                 double sx = Constants.WIDTH + 22 + rng.nextDouble() * 48.0;
-                zombies.add(new Zombie(ps.type, ps.row, sx));
+                Zombie z = new Zombie(ps.type, ps.row, sx);
+                z.difficultySpeedMult = difficulty.zombieSpeedMult;
+                z.carriesPlantFood = ps.plantFoodCarrier;
+                zombies.add(z);
                 it.remove();
             }
         }
 
         if (allWavesSpawned) return;
 
-        // Fast-track next wave if player cleared the field after wave 1
-        if (currentWave >= 1 && zombies.isEmpty() && pendingSpawns.isEmpty() && nextWaveTimer > 2.4) {
-            nextWaveTimer = 2.4;
+        // Only advance early once ALL zombies from current wave are cleared!
+        if (currentWave >= 1 && zombies.isEmpty() && pendingSpawns.isEmpty() && nextWaveTimer > 3.2) {
+            nextWaveTimer = 3.2;
         }
 
         nextWaveTimer -= dt;
@@ -371,7 +564,8 @@ public class BattleWorld {
                 allWavesSpawned = true;
             } else {
                 boolean nextIsFlag = isFlagWave(currentWave + 1);
-                nextWaveTimer = nextIsFlag ? 22.0 : (16.5 + Math.min(6.0, currentWave * 0.35));
+                // Generous PopCap wave spacing (30-35 seconds) so waves NEVER overlap overwhelmingly!
+                nextWaveTimer = nextIsFlag ? 35.0 : 30.0;
             }
         }
     }
@@ -392,64 +586,67 @@ public class BattleWorld {
             if (finalWave) {
                 showBanner("ФИНАЛЬНАЯ ВОЛНА!", new Color(255, 68, 54), 3.2);
             } else {
-                showBanner("ОГРОМНАЯ ВОЛНА ЗОМБИ ПРИБЛИЖАЕТСЯ!", new Color(255, 86, 58), 3.2);
+                showBanner("БОЛЬШАЯ ВОЛНА ЗОМБИ ПРИБЛИЖАЕТСЯ!", new Color(255, 86, 58), 3.2);
             }
-            // Flag leader up front
-            pendingSpawns.add(new PendingSpawn(0.2, ZombieType.FLAG, rng.nextInt(Constants.ROWS)));
-            // Grave ambush!
+            PendingSpawn leader = new PendingSpawn(0.2, ZombieType.FLAG, rng.nextInt(Constants.ROWS), true);
+            pendingSpawns.add(leader);
             spawnGraveAmbush();
         }
 
-        // Calculate wave threat budget
+        // Smooth, fair PopCap-style wave threat curve!
         int budget;
-        if (level.mode == LevelConfig.Mode.BOWLING) {
-            budget = 2 + waveNum * 2 + (flagWave ? 5 : 0);
+        if (level.mode == LevelConfig.Mode.BOWLING || level.mode == LevelConfig.Mode.CONVEYOR_BLITZ) {
+            budget = 2 + (int) Math.round(waveNum * 1.5) + (flagWave ? 4 : 0);
         } else if (level.mode == LevelConfig.Mode.ENDLESS) {
-            budget = 2 + (int) Math.round(waveNum * 2.4) + (flagWave ? 7 + waveNum : 0);
+            budget = (int) Math.max(1, Math.round((1.2 + (waveNum - 1) * 1.35) * difficulty.waveBudgetMult));
+            if (flagWave) budget += 5 + waveNum / 2;
         } else {
-            double stageFactor = 0.85 + level.id * 0.22;
-            budget = Math.max(1, (int) Math.round((1.0 + waveNum * 1.15) * stageFactor));
-            if (flagWave) {
-                budget = (int) Math.round(budget * 1.85) + 3;
+            // Wave 1 is ALWAYS 1 single Normal Zombie; Wave 2 is 1-2; ramps smoothly!
+            if (waveNum == 1) {
+                int firstRow = rakeActive ? rakeRow : rng.nextInt(Constants.ROWS);
+                pendingSpawns.add(new PendingSpawn(0.2, ZombieType.NORMAL, firstRow, false));
+                return;
             }
-            if (waveNum == 1 && level.id <= 2) {
-                budget = 1; // Gentle classic single-zombie opening!
+            if (waveNum == 2) {
+                budget = (level.id <= 4) ? 1 : 2;
+            } else {
+                double raw = (1.0 + (waveNum - 1) * (0.62 + level.id * 0.065)) * difficulty.waveBudgetMult;
+                if (flagWave) {
+                    raw = raw * 1.55 + 2.0;
+                }
+                budget = Math.max(1, (int) Math.round(raw));
             }
         }
 
-        // Boss guarantee on Level 8 Flag Waves 10 & 16, or Endless waves 10, 15, 20...
+        // Boss guarantee on Level 10 Finale (Wave 10 & 14) or Endless 10, 15, 20...
         if (level.zombiePool.contains(ZombieType.GARGANTUAR)) {
-            boolean spawnBoss = (level.id == 8 && (waveNum == 10 || waveNum == 16))
+            boolean spawnBoss = (level.id == 10 && (waveNum == 10 || waveNum == 14))
+                || (level.mode == LevelConfig.Mode.CONVEYOR_BLITZ && waveNum == 12)
                 || (level.mode == LevelConfig.Mode.ENDLESS && waveNum >= 10 && waveNum % 5 == 0);
             if (spawnBoss) {
-                int bossCount = (level.mode == LevelConfig.Mode.ENDLESS && waveNum >= 20) ? 2 : 1;
-                for (int b = 0; b < bossCount; b++) {
-                    pendingSpawns.add(new PendingSpawn(1.2 + b * 2.5, ZombieType.GARGANTUAR, rng.nextInt(Constants.ROWS)));
-                    budget = Math.max(2, budget - 6);
-                }
+                pendingSpawns.add(new PendingSpawn(1.6, ZombieType.GARGANTUAR, rng.nextInt(Constants.ROWS), true));
+                budget = Math.max(1, budget - 6);
             }
         }
 
         int safety = 0;
-        double delayCursor = flagWave ? 1.0 : 0.1;
-        while (budget > 0 && safety++ < 60) {
+        double delayCursor = flagWave ? 1.2 : 0.3;
+        while (budget > 0 && safety++ < 50) {
             List<ZombieType> candidates = new ArrayList<>();
             for (ZombieType zt : level.zombiePool) {
-                if (zt == ZombieType.GARGANTUAR && (waveNum < 8 || budget < 8)) continue;
+                if (zt == ZombieType.GARGANTUAR) continue;
                 if (zt.threatWeight <= budget || zt == ZombieType.NORMAL) {
-                    // Bias earlier waves toward lighter zombies
-                    if (waveNum <= 2 && zt.threatWeight > 2) continue;
-                    if (waveNum <= 4 && zt.threatWeight > 4) continue;
+                    if (waveNum <= 3 && zt.threatWeight > 2) continue;
+                    if (waveNum <= 5 && zt.threatWeight > 4) continue;
                     candidates.add(zt);
                 }
             }
-            if (candidates.isEmpty()) {
-                candidates.add(ZombieType.NORMAL);
-            }
+            if (candidates.isEmpty()) candidates.add(ZombieType.NORMAL);
             ZombieType pick = candidates.get(rng.nextInt(candidates.size()));
             int row = rng.nextInt(Constants.ROWS);
-            pendingSpawns.add(new PendingSpawn(delayCursor, pick, row));
-            delayCursor += flagWave ? (0.45 + rng.nextDouble() * 0.75) : (0.9 + rng.nextDouble() * 1.6);
+            boolean hasPf = rng.nextDouble() < 0.20;
+            pendingSpawns.add(new PendingSpawn(delayCursor, pick, row, hasPf));
+            delayCursor += flagWave ? (0.85 + rng.nextDouble() * 1.1) : (1.8 + rng.nextDouble() * 2.4);
             budget -= Math.max(1, pick.threatWeight);
         }
     }
@@ -460,8 +657,8 @@ public class BattleWorld {
                 Grave g = graves[r][c];
                 if (g != null) {
                     g.shakeTimer = 1.2;
-                    ZombieType zt = rng.nextDouble() < 0.35 ? ZombieType.CONEHEAD : ZombieType.NORMAL;
-                    Zombie ambush = new Zombie(zt, r, g.x + 8);
+                    Zombie ambush = new Zombie(ZombieType.NORMAL, r, g.x + 8);
+                    ambush.difficultySpeedMult = difficulty.zombieSpeedMult;
                     zombies.add(ambush);
                     spawnDirtBurst(g.x, g.y + 18, new Color(96, 78, 62));
                 }
@@ -481,24 +678,56 @@ public class BattleWorld {
                 if (p.hurtFlash > 0) p.hurtFlash = Math.max(0.0, p.hurtFlash - dt);
                 if (p.lungeAnim > 0) p.lungeAnim = Math.max(0.0, p.lungeAnim - dt);
 
+                // Plant Food machine-gun barrage for shooters!
+                if (p.plantFoodTimer > 0) {
+                    p.plantFoodTimer = Math.max(0.0, p.plantFoodTimer - dt);
+                    p.barrageCooldown -= dt;
+                    if (p.barrageCooldown <= 0) {
+                        p.barrageCooldown = 0.095;
+                        p.shootAnim = 0.16;
+                        boolean snow = (p.type == PlantType.SNOW_PEA);
+                        if (p.type == PlantType.THREEPEATER) {
+                            for (int dr = -1; dr <= 1; dr++) {
+                                int tr = r + dr;
+                                if (tr >= 0 && tr < Constants.ROWS) {
+                                    projectiles.add(Projectile.pea(tr, p.x + 24, p.y - 16, false));
+                                }
+                            }
+                        } else if (p.type == PlantType.PUFF_SHROOM) {
+                            projectiles.add(Projectile.spore(r, p.x + 18, p.y - 2));
+                        } else {
+                            projectiles.add(Projectile.pea(r, p.x + 24, p.y - 16, snow));
+                        }
+                        SoundEngine.play(SoundEngine.Sfx.SHOOT);
+                    }
+                }
+
                 switch (p.type) {
                     case SUNFLOWER -> {
                         p.actionTimer -= dt;
                         if (p.actionTimer <= 0) {
-                            p.actionTimer = 20.0 + rng.nextDouble() * 2.5;
+                            p.actionTimer = (13.0 + rng.nextDouble() * 1.4) / difficulty.sunMultiplier;
                             double dir = rng.nextBoolean() ? 1.0 : -1.0;
-                            suns.add(SunOrb.plantSun(p.x, p.y, 25, dir));
+                            suns.add(SunOrb.plantSun(p.x, p.y, unitSunValue(), dir));
+                        }
+                    }
+                    case TWIN_SUNFLOWER -> {
+                        p.actionTimer -= dt;
+                        if (p.actionTimer <= 0) {
+                            p.actionTimer = (13.2 + rng.nextDouble() * 1.5) / difficulty.sunMultiplier;
+                            suns.add(SunOrb.plantSun(p.x - 8, p.y, unitSunValue(), -1.0));
+                            suns.add(SunOrb.plantSun(p.x + 8, p.y, unitSunValue(), 1.0));
                         }
                     }
                     case SUN_SHROOM -> {
-                        if (!p.grown && p.age >= 40.0) {
+                        if (!p.grown && p.age >= 22.0) {
                             p.grown = true;
                             spawnSparkles(p.x, p.y, new Color(255, 240, 120), 10);
                         }
                         p.actionTimer -= dt;
                         if (p.actionTimer <= 0) {
-                            p.actionTimer = 20.0 + rng.nextDouble() * 2.5;
-                            int val = p.grown ? 25 : 15;
+                            p.actionTimer = (13.2 + rng.nextDouble() * 1.4) / difficulty.sunMultiplier;
+                            int val = p.grown ? unitSunValue() : 15;
                             double dir = rng.nextBoolean() ? 1.0 : -1.0;
                             suns.add(SunOrb.plantSun(p.x, p.y, val, dir));
                         }
@@ -506,7 +735,7 @@ public class BattleWorld {
                     case PEASHOOTER, SNOW_PEA -> {
                         p.actionTimer -= dt;
                         if (p.actionTimer <= 0 && hasTargetAhead(r, p.x, 1200.0)) {
-                            p.actionTimer = 1.40;
+                            p.actionTimer = 1.35;
                             p.shootAnim = 0.22;
                             boolean snow = (p.type == PlantType.SNOW_PEA);
                             projectiles.add(Projectile.pea(r, p.x + 24, p.y - 16, snow));
@@ -516,10 +745,10 @@ public class BattleWorld {
                     case REPEATER -> {
                         p.actionTimer -= dt;
                         if (p.actionTimer <= 0 && hasTargetAhead(r, p.x, 1200.0)) {
-                            p.actionTimer = 1.42;
+                            p.actionTimer = 1.36;
                             p.shootAnim = 0.24;
                             p.burstQueued = true;
-                            p.burstTimer = 0.17;
+                            p.burstTimer = 0.16;
                             projectiles.add(Projectile.pea(r, p.x + 26, p.y - 16, false));
                             SoundEngine.play(SoundEngine.Sfx.SHOOT);
                         }
@@ -533,10 +762,32 @@ public class BattleWorld {
                             }
                         }
                     }
+                    case THREEPEATER -> {
+                        p.actionTimer -= dt;
+                        boolean anyLaneTarget = false;
+                        for (int dr = -1; dr <= 1; dr++) {
+                            int tr = r + dr;
+                            if (tr >= 0 && tr < Constants.ROWS && hasTargetAhead(tr, p.x, 1200.0)) {
+                                anyLaneTarget = true;
+                                break;
+                            }
+                        }
+                        if (p.actionTimer <= 0 && anyLaneTarget) {
+                            p.actionTimer = 1.38;
+                            p.shootAnim = 0.24;
+                            for (int dr = -1; dr <= 1; dr++) {
+                                int tr = r + dr;
+                                if (tr >= 0 && tr < Constants.ROWS) {
+                                    projectiles.add(Projectile.pea(tr, p.x + 24, p.y - 16, false));
+                                }
+                            }
+                            SoundEngine.play(SoundEngine.Sfx.SHOOT);
+                        }
+                    }
                     case PUFF_SHROOM -> {
                         p.actionTimer -= dt;
-                        if (p.actionTimer <= 0 && hasTargetAhead(r, p.x, Constants.CELL_W * 3.5)) {
-                            p.actionTimer = 1.42;
+                        if (p.actionTimer <= 0 && hasTargetAhead(r, p.x, Constants.CELL_W * 4.0)) {
+                            p.actionTimer = 1.35;
                             p.shootAnim = 0.20;
                             projectiles.add(Projectile.spore(r, p.x + 18, p.y - 2));
                             SoundEngine.play(SoundEngine.Sfx.SHOOT);
@@ -546,37 +797,68 @@ public class BattleWorld {
                         p.actionTimer -= dt;
                         Zombie target = findFrontZombieInRow(r, p.x - 10, 1200.0);
                         if (p.actionTimer <= 0 && target != null) {
-                            p.actionTimer = 2.85;
+                            p.actionTimer = 2.65;
                             p.shootAnim = 0.32;
                             double leadX = Math.max(p.x + 45, target.x - target.currentSpeed() * 0.45);
                             projectiles.add(Projectile.melon(r, p.x - 8, p.y - 26, leadX));
                             SoundEngine.play(SoundEngine.Sfx.SHOOT);
                         }
                     }
+                    case SQUASH -> {
+                        if (!p.squashJumping) {
+                            Zombie near = findNearestZombieAround(r, p.x, 118.0);
+                            if (near != null) {
+                                p.squashJumping = true;
+                                p.squashTimer = Plant.SQUASH_DURATION;
+                                p.squashStartX = p.x;
+                                p.squashTargetX = near.x;
+                                particles.add(Particle.textPopup(p.x, p.y - 34, "ХММ?!", new Color(188, 255, 138), 16));
+                            }
+                        } else {
+                            p.squashTimer -= dt;
+                            double t = 1.0 - Math.max(0.0, p.squashTimer / Plant.SQUASH_DURATION);
+                            p.x = p.squashStartX + (p.squashTargetX - p.squashStartX) * t;
+                            p.y = p.baseGroundY - 4.0 * 120.0 * t * (1.0 - t);
+                            if (p.squashTimer <= 0) {
+                                SoundEngine.play(SoundEngine.Sfx.SQUASH);
+                                triggerShake(0.30, 7.0);
+                                particles.add(Particle.shockwave(p.x, p.baseGroundY, 68.0, new Color(164, 232, 98)));
+                                particles.add(Particle.textPopup(p.x, p.baseGroundY - 28,
+                                    "ПЛЮХ!", new Color(168, 245, 92), 22));
+                                for (Zombie z : zombies) {
+                                    if (z.row == r && !z.dead && !z.charred && Math.abs(z.x - p.x) <= 64.0) {
+                                        damageZombieAndSpawnDebris(z, 1800, false);
+                                    }
+                                }
+                                plants[r][c] = null;
+                                continue;
+                            }
+                        }
+                    }
                     case POTATO_MINE -> {
-                        if (!p.armed && p.age >= 13.0) {
+                        if (!p.armed && p.age >= 9.5) {
                             p.armed = true;
                             SoundEngine.play(SoundEngine.Sfx.PLANT);
                             spawnDirtBurst(p.x, p.y + 16, new Color(165, 125, 76));
                         }
                         if (p.armed) {
-                            Zombie contact = findFrontZombieInRow(r, p.x - 36, 46.0);
+                            Zombie contact = findFrontZombieInRow(r, p.x - 36, 48.0);
                             if (contact != null) {
-                                detonateArea(p.x, p.y, 78.0, 1800, "БАБАХ!", new Color(255, 195, 70));
+                                detonateArea(p.x, p.y, 82.0, 1800, "БАБАХ!", new Color(255, 195, 70));
                                 plants[r][c] = null;
                                 continue;
                             }
                         }
                     }
                     case CHERRY_BOMB -> {
-                        if (p.age >= 1.05) {
-                            detonateArea(p.x, p.y, 148.0, 1800, "БАБАХ!", new Color(255, 72, 64));
+                        if (p.age >= 0.95) {
+                            detonateArea(p.x, p.y, 152.0, 1800, "БАБАХ!", new Color(255, 72, 64));
                             plants[r][c] = null;
                             continue;
                         }
                     }
                     case JALAPENO -> {
-                        if (p.age >= 0.92) {
+                        if (p.age >= 0.88) {
                             detonateJalapenoRow(r, p.x, p.y);
                             plants[r][c] = null;
                             continue;
@@ -586,17 +868,17 @@ public class BattleWorld {
                         if (p.chewTimer > 0) {
                             p.chewTimer = Math.max(0.0, p.chewTimer - dt);
                         } else {
-                            Zombie victim = findFrontZombieInRow(r, p.x - 18, Constants.CELL_W * 1.55);
+                            Zombie victim = findFrontZombieInRow(r, p.x - 18, Constants.CELL_W * 1.6);
                             if (victim != null) {
                                 p.lungeAnim = 0.36;
                                 SoundEngine.play(SoundEngine.Sfx.BIG_CHOMP);
                                 if (victim.type == ZombieType.GARGANTUAR) {
-                                    damageZombieAndSpawnDebris(victim, 260, false);
-                                    p.chewTimer = 1.4; // Quick bite against giant boss!
+                                    damageZombieAndSpawnDebris(victim, 300, false);
+                                    p.chewTimer = 1.3;
                                 } else {
                                     victim.dead = true;
                                     onZombieKilled(victim, false);
-                                    p.chewTimer = 20.0;
+                                    p.chewTimer = 14.0;
                                     particles.add(Particle.textPopup(p.x + 20, p.y - 28,
                                         "АМ!", new Color(216, 136, 255), 18));
                                 }
@@ -612,6 +894,21 @@ public class BattleWorld {
                 }
             }
         }
+    }
+
+    private Zombie findNearestZombieAround(int row, double cx, double maxDist) {
+        Zombie best = null;
+        double bestDist = maxDist;
+        for (Zombie z : zombies) {
+            if (z.row == row && z.isTargetable()) {
+                double d = Math.abs(z.x - cx);
+                if (d <= bestDist) {
+                    bestDist = d;
+                    best = z;
+                }
+            }
+        }
+        return best;
     }
 
     private void detonateArea(double cx, double cy, double radius, int dmg, String label, Color color) {
@@ -658,12 +955,11 @@ public class BattleWorld {
             boolean melonLanded = pr.update(dt);
 
             if (melonLanded) {
-                // Lobbed watermelon impact!
                 SoundEngine.play(SoundEngine.Sfx.SPLAT);
                 spawnPeaSplat(pr.x, pr.groundY - 12, new Color(235, 76, 82), 10);
                 spawnPeaSplat(pr.x, pr.groundY - 12, new Color(72, 175, 68), 6);
                 Zombie primary = null;
-                double bestDist = 62.0;
+                double bestDist = 66.0;
                 for (Zombie z : zombies) {
                     if (z.row == pr.row && z.isTargetable()) {
                         double d = Math.abs(z.x - pr.x);
@@ -676,11 +972,10 @@ public class BattleWorld {
                 if (primary != null) {
                     damageZombieAndSpawnDebris(primary, pr.damage, false);
                 }
-                // Splash damage to all nearby zombies across adjacent rows too!
                 for (Zombie z : zombies) {
                     if (z != primary && z.isTargetable()) {
-                        if (Math.hypot(z.x - pr.x, z.baseGroundY - pr.groundY) <= 108.0) {
-                            damageZombieAndSpawnDebris(z, 32, false);
+                        if (Math.hypot(z.x - pr.x, z.baseGroundY - pr.groundY) <= 112.0) {
+                            damageZombieAndSpawnDebris(z, 36, false);
                         }
                     }
                 }
@@ -716,23 +1011,47 @@ public class BattleWorld {
                         break;
                     }
                 }
-                if (pr.dead) {
-                    it.remove();
-                }
+                if (pr.dead) it.remove();
                 continue;
             }
 
-            // Linear projectiles: PEA, SNOW_PEA, SPORE
+            // Check Torchwood ignition in current cell!
+            if (pr.kind == Projectile.Kind.PEA || pr.kind == Projectile.Kind.SNOW_PEA) {
+                int col = Constants.screenToCol(pr.x);
+                if (col >= 0 && col < Constants.COLS) {
+                    Plant cellPlant = plants[pr.row][col];
+                    if (cellPlant != null && cellPlant.type == PlantType.TORCHWOOD
+                            && Math.abs(pr.x - cellPlant.x) <= 22.0 && pr.lastTorchCol != col) {
+                        pr.igniteViaTorchwood(col);
+                        if (pr.kind == Projectile.Kind.FIREBALL && cellPlant.bluePlasmaFlame) {
+                            pr.damage = 66;
+                        }
+                        SoundEngine.play(SoundEngine.Sfx.FIREBALL);
+                    }
+                }
+            }
+
+            // Linear projectiles: PEA, SNOW_PEA, FIREBALL, SPORE
             Zombie hit = findFrontZombieInRow(pr.row, pr.x - 24, 42.0);
             if (hit != null && pr.x >= hit.x - 24 && pr.x <= hit.x + 28) {
                 pr.dead = true;
                 if (pr.kind == Projectile.Kind.SNOW_PEA) {
                     boolean wasChilled = hit.chillTimer > 0;
                     hit.applyChill(8.0);
-                    if (!wasChilled) {
-                        SoundEngine.play(SoundEngine.Sfx.FREEZE);
-                    }
+                    if (!wasChilled) SoundEngine.play(SoundEngine.Sfx.FREEZE);
                     spawnSparkles(pr.x, pr.y, new Color(150, 228, 255), 6);
+                } else if (pr.kind == Projectile.Kind.FIREBALL) {
+                    hit.chillTimer = 0; // Fire melts ice!
+                    SoundEngine.play(SoundEngine.Sfx.FIREBALL);
+                    spawnPeaSplat(pr.x, pr.y, new Color(255, 132, 34), 9);
+                    // Fireball splash to nearby zombies in same lane!
+                    for (Zombie other : zombies) {
+                        if (other != hit && other.row == pr.row && other.isTargetable()
+                                && Math.abs(other.x - hit.x) <= 58.0) {
+                            other.chillTimer = 0;
+                            damageZombieAndSpawnDebris(other, 18, false);
+                        }
+                    }
                 } else {
                     Color c = pr.kind == Projectile.Kind.SPORE
                         ? new Color(190, 120, 245) : new Color(118, 224, 74);
@@ -740,15 +1059,13 @@ public class BattleWorld {
                 }
                 if (hit.armorHp > 0 && hit.type.metallicArmor) {
                     SoundEngine.play(SoundEngine.Sfx.METAL_HIT);
-                } else {
+                } else if (pr.kind != Projectile.Kind.FIREBALL) {
                     SoundEngine.play(SoundEngine.Sfx.SPLAT);
                 }
                 damageZombieAndSpawnDebris(hit, pr.damage, false);
             }
 
-            if (pr.dead) {
-                it.remove();
-            }
+            if (pr.dead) it.remove();
         }
     }
 
@@ -777,7 +1094,6 @@ public class BattleWorld {
                 continue;
             }
 
-            // Airborne Imp tossed by Gargantuar
             if (z.airborne) {
                 z.airElapsed += dt;
                 double t = Math.min(1.0, z.airElapsed / z.airDuration);
@@ -791,35 +1107,44 @@ public class BattleWorld {
                 continue;
             }
 
-            // Pole Vaulter mid-jump arc
+            // Check Crazy Dave's Garden Rake!
+            if (rakeActive && z.row == rakeRow && Math.abs(z.x - rakeX) <= 28.0) {
+                rakeActive = false;
+                SoundEngine.play(SoundEngine.Sfx.SQUASH);
+                triggerShake(0.24, 5.5);
+                particles.add(Particle.textPopup(rakeX, z.baseGroundY - 32,
+                    "ГРАБЛИ ДЭЙВА — БАЦ!", new Color(255, 224, 92), 18));
+                damageZombieAndSpawnDebris(z, 1800, false);
+                if (z.dead) {
+                    onZombieKilled(z, false);
+                    it.remove();
+                    continue;
+                }
+            }
+
             if (z.vaultTimer > 0) {
                 z.vaultTimer = Math.max(0.0, z.vaultTimer - dt);
                 double t = 1.0 - (z.vaultTimer / Zombie.VAULT_DURATION);
                 z.x = z.vaultStartX + (z.vaultEndX - z.vaultStartX) * t;
                 z.y = z.baseGroundY - 4.0 * 88.0 * t * (1.0 - t);
-                if (z.vaultTimer <= 0) {
-                    z.y = z.baseGroundY;
-                }
+                if (z.vaultTimer <= 0) z.y = z.baseGroundY;
                 continue;
             }
 
-            // Newspaper rage stun ("?!")
             if (z.rageStunTimer > 0) {
                 z.rageStunTimer = Math.max(0.0, z.rageStunTimer - dt);
                 continue;
             }
 
-            // Gargantuar throws Imp when damaged below 55% HP!
             if (z.type == ZombieType.GARGANTUAR && !z.impThrown
                     && z.hp <= z.maxHp * 0.55 && z.x > Constants.LAWN_X + 310) {
                 z.impThrown = true;
                 double landX = Constants.cellCenterX(2) + rng.nextDouble() * Constants.CELL_W;
                 if (newlySpawned == null) newlySpawned = new ArrayList<>();
-                newlySpawned.add(Zombie.thrownImp(z.row, z.x - 24, landX));
+                newlySpawned.add(Zombie.thrownImp(z.row, z.x - 24, landX, difficulty.zombieSpeedMult));
                 particles.add(Particle.textPopup(z.x, z.y - 78, "БРОСОК ЧЕРТЁНКА!", new Color(255, 196, 76), 15));
             }
 
-            // Gargantuar pole smash animation
             if (z.type == ZombieType.GARGANTUAR && z.smashTimer > 0) {
                 double rate = z.chillTimer > 0 ? 0.55 : 1.0;
                 z.smashTimer -= dt * rate;
@@ -842,7 +1167,6 @@ public class BattleWorld {
                 continue;
             }
 
-            // Check plant collision in zombie's cell
             Plant blocking = findBlockingPlant(z);
             if (blocking != null) {
                 if (z.type == ZombieType.POLE_VAULTER && z.hasPole) {
@@ -854,14 +1178,13 @@ public class BattleWorld {
                     continue;
                 }
                 if (z.type == ZombieType.GARGANTUAR) {
-                    z.smashTimer = 0.72;
+                    z.smashTimer = 0.78;
                     z.smashDealt = false;
                     z.smashTarget = blocking;
                     z.eating = false;
                     continue;
                 }
 
-                // Eat plant!
                 z.eating = true;
                 z.walkPhase += dt * (z.chillTimer > 0 ? 4.5 : 9.0);
                 blocking.takeDamage(z.currentDps() * dt);
@@ -876,10 +1199,9 @@ public class BattleWorld {
                 z.eating = false;
                 double spd = z.currentSpeed();
                 z.x -= spd * dt;
-                z.walkPhase += dt * (spd * 0.22);
+                z.walkPhase += dt * (spd * 0.25);
             }
 
-            // Check Lawnmower trigger or House Breach!
             Lawnmower mower = mowers[z.row];
             if (mower.state == Lawnmower.State.IDLE && z.x <= mower.x + 26) {
                 mower.trigger();
@@ -901,8 +1223,7 @@ public class BattleWorld {
         int col = Constants.screenToCol(z.x - 10);
         if (col >= 0 && col < Constants.COLS) {
             Plant p = plants[z.row][col];
-            if (p != null && !p.dead && Math.abs(z.x - p.x) <= 38.0) {
-                // Unarmed potato mine still gets eaten if zombie walks on it; armed explodes in updatePlants
+            if (p != null && !p.dead && !p.squashJumping && Math.abs(z.x - p.x) <= 38.0) {
                 return p;
             }
         }
@@ -910,8 +1231,9 @@ public class BattleWorld {
     }
 
     private void updateLawnmowers(double dt) {
+        boolean turbo = profile != null && profile.hasShopTurboMowers();
         for (Lawnmower m : mowers) {
-            m.update(dt);
+            m.update(turbo ? dt * 1.35 : dt);
             if (m.state == Lawnmower.State.ACTIVE) {
                 if (m.smokeTimer >= 0.06) {
                     m.smokeTimer = 0;
@@ -923,6 +1245,10 @@ public class BattleWorld {
                     if (z.row == m.row && !z.dead && !z.charred && Math.abs(z.x - m.x) <= 42.0) {
                         z.dead = true;
                         SoundEngine.play(SoundEngine.Sfx.SPLAT);
+                        if (turbo && !level.usesConveyor()) {
+                            sun = Math.min(9990, sun + 25);
+                            particles.add(Particle.textPopup(z.x, z.y - 30, "+25 турбо!", new Color(255, 238, 86), 15));
+                        }
                     }
                 }
             }
@@ -967,6 +1293,19 @@ public class BattleWorld {
         if (profile != null) {
             profile.addZombieKill();
         }
+
+        // Drop Plant Food Leaf if carrier!
+        if (z.carriesPlantFood && level.mode != LevelConfig.Mode.BOWLING) {
+            suns.add(SunOrb.plantFoodDrop(z.x, z.baseGroundY));
+        } else if (!level.usesConveyor() && rng.nextDouble() < 0.14) {
+            // Bonus Sun drop from defeated zombies to reward active defense!
+            suns.add(SunOrb.plantSun(z.x, z.baseGroundY, 25, 0.4));
+        } else if (rng.nextDouble() < 0.24) {
+            // Silver ($10) or Gold ($50) coin drop for Crazy Dave's Shop!
+            boolean gold = (z.type == ZombieType.GARGANTUAR || rng.nextDouble() < 0.22);
+            suns.add(SunOrb.coinDrop(z.x, z.baseGroundY, gold));
+        }
+
         if (fromAsh) {
             for (int i = 0; i < 12; i++) {
                 particles.add(new Particle(Particle.Kind.DOT, z.x + (rng.nextDouble() - 0.5) * 28,

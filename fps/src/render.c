@@ -208,7 +208,7 @@ static void render_sprites(RenderBuffer *rb, const Game *g,
         float dz = z->pos.z - cz;
         float perp = ca * dz - sa * dx;
         float dist = sqrtf(dx * dx + dz * dz);
-        if (dist < 0.4f) continue;
+        if (dist < 0.25f) continue;
         if (fabsf(perp) > dist * 0.78f) continue; // outside view
         DrawSprite *ds = &list[count++];
         ds->dist = dist;
@@ -234,7 +234,7 @@ static void render_sprites(RenderBuffer *rb, const Game *g,
         float dz = pk->pos.z - cz;
         float perp = ca * dz - sa * dx;
         float dist = sqrtf(dx * dx + dz * dz);
-        if (dist < 0.4f) continue;
+        if (dist < 0.25f) continue;
         if (fabsf(perp) > dist * 0.78f) continue;
         DrawSprite *ds = &list[count++];
         ds->dist = dist;
@@ -258,8 +258,19 @@ static void render_sprites(RenderBuffer *rb, const Game *g,
                                               : &ASSET_AMMO;
         float screen_h = ds->world_h * FOCAL / ds->dist;
         float screen_w = ds->world_w * FOCAL / ds->dist;
+        // Clamp close sprites so they never explode into an unrecognizable
+        // full-screen blob: cap the height at the screen height and keep the
+        // sprite anchored at the bottom, so a close enemy shows its full
+        // texture (head -> feet) instead of a zoomed, blurry crop.
+        float max_h = (float)RENDER_H;
+        if (screen_h > max_h) {
+            float scale = max_h / screen_h;
+            screen_h = max_h;
+            screen_w *= scale;
+        }
         float floor_y = (float)RENDER_H / 2.0f + (CAM_H * FOCAL) / ds->dist;
         float bottom = floor_y + ds->bob;
+        if (bottom > RENDER_H) bottom = (float)RENDER_H;
         float top = bottom - screen_h;
         float cx_s = (float)RENDER_W / 2.0f;
         float dx = ds->wx - cx;
@@ -480,9 +491,11 @@ void render_init(RenderBuffer *rb) {
 }
 
 void render_menu_bg(const Game *g) {
-    RenderBuffer rb;
-    uint8_t fb_mem[RENDER_W * RENDER_H * 4];
-    float zb_mem[RENDER_W];
+    // Static buffers: a 900 KB framebuffer must NOT live on the stack
+    // (the default Windows thread stack is only 1 MB -> stack overflow).
+    static uint8_t fb_mem[RENDER_W * RENDER_H * 4];
+    static float zb_mem[RENDER_W];
+    static RenderBuffer rb;
     rb.fb = fb_mem;
     rb.zb = zb_mem;
 

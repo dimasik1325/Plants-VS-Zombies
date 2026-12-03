@@ -42,8 +42,13 @@ void platform_poll(Platform *p, Input *in) {
         }
         p->game->wave = 1;
     }
-    // scripted look: sweep left then right (skipped in fixed-scene test)
-    if (!getenv("ZOFP_TEST_SCENE")) {
+    // close-range scene: a zombie right in the player's face (tests sprite clamping)
+    if (getenv("ZOFP_TEST_CLOSE") && f == 80) {
+        zombie_spawn(&p->game->zombies[p->game->zombie_count++], 17.1f, 16.5f, 1);
+        p->game->wave = 1;
+    }
+    // scripted look: sweep left then right (skipped in fixed-scene/close tests)
+    if (!getenv("ZOFP_TEST_SCENE") && !getenv("ZOFP_TEST_CLOSE")) {
         if (f < 40) {
             input_add_mouse(in, -3.0f, 0.0f);
         } else if (f < 80) {

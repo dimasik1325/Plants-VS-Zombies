@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Plants vs Zombies: Arena Shooter</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/": "./vendor/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game-container"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="crosshair"><span></span><span></span><span></span><span></span></div>
+  <div id="hitmarker">✕</div>
+  <div id="top-bar">
+    <div id="wave-info">ВОЛНА <span id="wave-num">1</span></div>
+    <div id="score-info">СЧЁТ <span id="score">0</span></div>
+    <div id="enemies-info">ЗОМБИ <span id="enemies-left">0</span></div>
+  </div>
+  <div id="bottom-left">
+    <div id="health-bar-wrap"><div id="health-bar"></div><span id="health-text">100</span></div>
+    <div id="rapid-indicator" class="hidden">⚡ УСКОРЕНИЕ ОГНЯ</div>
+  </div>
+  <div id="bottom-right">
+    <div id="ammo">30 <span>/ ∞</span></div>
+    <div id="reload-hint">R — перезарядка</div>
+  </div>
+  <div id="damage-overlay"></div>
+  <div id="heal-overlay"></div>
+  <div id="message"></div>
+</div>
+
+<!-- Touch controls -->
+<div id="touch-controls" class="hidden">
+  <div id="joystick"><div id="joystick-knob"></div></div>
+  <div id="touch-buttons">
+    <button id="btn-fire">🔥</button>
+    <button id="btn-jump">⬆</button>
+    <button id="btn-reload">↻</button>
+  </div>
+</div>
+
+<!-- Menu -->
+<div id="menu">
+  <img id="menu-logo" src="assets/textures/logo.jpg" alt="Plants vs Zombies: Arena Shooter">
+  <h1>PLANTS vs ZOMBIES<br><span>ARENA SHOOTER</span></h1>
+  <p class="tagline">Ты — горохострел. Арена полна зомби. Выживи как можно дольше!</p>
+  <div id="loading">Загрузка 3D-моделей… <span id="load-progress">0%</span></div>
+  <button id="play-btn" disabled>▶ ИГРАТЬ</button>
+  <div class="controls-grid">
+    <div><b>WASD</b> движение</div><div><b>Мышь</b> обзор</div>
+    <div><b>ЛКМ</b> стрелять</div><div><b>R</b> перезарядка</div>
+    <div><b>Shift</b> спринт</div><div><b>Space</b> прыжок</div>
+  </div>
+  <p class="credits">3D-модели: Soldier / Xbot / RobotExpressive (glTF, как на Sketchfab) · Текстуры и арт: сгенерированы ИИ</p>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="hidden">
+  <h2>⏸ ПАУЗА</h2>
+  <button id="resume-btn">ПРОДОЛЖИТЬ</button>
+  <button id="restart-btn">ЗАНОВО</button>
+</div>
+
+<!-- Game over -->
+<div id="gameover" class="hidden">
+  <h2>💀 ЗОМБИ СЪЕЛИ ТЕБЯ!</h2>
+  <p>Волна: <b id="final-wave">1</b> · Счёт: <b id="final-score">0</b> · Убийств: <b id="final-kills">0</b></p>
+  <button id="retry-btn">ЕЩЁ РАЗ</button>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

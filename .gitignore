@@ -1,0 +1,8 @@
+# Build artifacts
+fps/build/
+dist/
+*.exe
+
+# OS / editor
+.DS_Store
+*.swp
